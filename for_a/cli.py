@@ -141,6 +141,35 @@ def cmd_watch(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_serve(args: argparse.Namespace) -> int:
+    """启动 Web 服务（行情实时推送 + 自选股管理）。"""
+    config = load_config(args.config)
+    if args.interval:
+        config.poll.interval_seconds = args.interval
+    if args.storage:
+        config.storage.path = args.storage
+
+    # 首次启动时把 YAML 里的 watchlist 灌进数据库
+    from .storage import Storage
+
+    storage = Storage(config.storage.path)
+    for code in config.watchlist:
+        try:
+            storage.add_to_watchlist(normalize_code(code))
+        except ValueError:
+            continue
+    storage.close()
+
+    from .server import serve
+
+    print(f"For-A 服务启动中… http://{args.host}:{args.port}")
+    try:
+        serve(config, host=args.host, port=args.port)
+    except KeyboardInterrupt:
+        print("\n已停止")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="for-a", description="A 股信息监控平台"
@@ -170,6 +199,14 @@ def build_parser() -> argparse.ArgumentParser:
     watch.add_argument("--codes", help="覆盖配置里的自选股列表")
     watch.add_argument("--interval", type=int, help="覆盖轮询间隔（秒）")
     watch.set_defaults(func=cmd_watch)
+
+    serve = sub.add_parser("serve", help="启动 Web 服务（实时行情推送 + 自选股管理）")
+    serve.add_argument("--config", help="配置文件路径（YAML）")
+    serve.add_argument("--host", default="127.0.0.1", help="监听地址，默认仅本机")
+    serve.add_argument("--port", type=int, default=8770, help="监听端口")
+    serve.add_argument("--interval", type=int, help="轮询间隔（秒）")
+    serve.add_argument("--storage", help="数据库路径，覆盖配置文件")
+    serve.set_defaults(func=cmd_serve)
 
     return parser
 

@@ -12,6 +12,8 @@ license = { text = "MIT" }
 dependencies = [
     "requests>=2.31.0",
     "PyYAML>=6.0",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
 ]
 
 [project.optional-dependencies]
@@ -23,6 +25,9 @@ for-a = "for_a.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["for_a*"]
+
+[tool.setuptools.package-data]
+for_a = ["static/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
