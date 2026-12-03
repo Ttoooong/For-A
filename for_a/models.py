@@ -173,6 +173,11 @@ class Quote:
     asks: List[Tuple[float, float]] = field(default_factory=list)
     quote_time: Optional[datetime] = None
     source: str = ""
+    # 行业与概念标签。批量源可在行情请求里顺带返回，无需额外请求。
+    industry: str = ""
+    region: str = ""
+    concepts: List[str] = field(default_factory=list)
+    main_net_inflow: float = 0.0
 
     @property
     def digits(self) -> str:

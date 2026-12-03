@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>For-A · A 股监控</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230d1117'/><path d='M6 21 L12 11 L17 17 L21 9 L26 21' stroke='%2358a6ff' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #1c2129;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --up: #f85149;
+    --down: #2ea043;
+    --accent: #58a6ff;
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  header {
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 10;
+  }
+  h1 { font-size: 16px; margin: 0; font-weight: 600; letter-spacing: .5px; }
+  h1 span { color: var(--accent); }
+  .status { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.live { background: var(--down); box-shadow: 0 0 6px var(--down); }
+  .dot.err { background: var(--up); }
+  .spacer { flex: 1; }
+  .search-box { display: flex; gap: 6px; }
+  input[type=text] {
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+    padding: 7px 10px; border-radius: var(--radius); width: 210px; font-size: 13px;
+  }
+  input[type=text]:focus { outline: none; border-color: var(--accent); }
+  button {
+    background: var(--accent); color: #08131f; border: none; padding: 7px 13px;
+    border-radius: var(--radius); cursor: pointer; font-size: 13px; font-weight: 600;
+  }
+  button:hover { filter: brightness(1.1); }
+  button.ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); font-weight: 400; }
+  button.ghost:hover { color: var(--text); border-color: var(--muted); }
+  main { padding: 16px 20px 40px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .card-head {
+    display: flex; align-items: center; gap: 10px; padding: 11px 14px;
+    border-bottom: 1px solid var(--border); font-weight: 600; font-size: 13px;
+  }
+  .card-head .hint { color: var(--muted); font-weight: 400; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 9px 12px; text-align: right; white-space: nowrap; }
+  th {
+    color: var(--muted); font-weight: 500; font-size: 12px; text-align: right;
+    border-bottom: 1px solid var(--border); background: var(--panel);
+  }
+  th:first-child, td:first-child, th.l, td.l { text-align: left; }
+  tbody tr { border-bottom: 1px solid rgba(48,54,61,.5); cursor: pointer; }
+  tbody tr:hover { background: var(--panel-2); }
+  .up { color: var(--up); }
+  .down { color: var(--down); }
+  .price { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .flash { animation: f .6s ease-out; }
+  @keyframes f { from { background: rgba(88,166,255,.28); } to { background: transparent; } }
+  .tags { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+  .tag {
+    font-size: 11px; padding: 1px 6px; border-radius: 4px;
+    background: rgba(88,166,255,.12); color: var(--accent);
+  }
+  .tag.concept { background: rgba(210,153,34,.12); color: #d29922; }
+  .tag.region { background: rgba(139,148,158,.15); color: var(--muted); }
+  .x {
+    color: var(--muted); cursor: pointer; padding: 2px 6px; border-radius: 4px; border: none;
+    background: transparent; font-weight: 400;
+  }
+  .x:hover { color: var(--up); background: rgba(248,81,73,.12); }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+  .layout { display: grid; grid-template-columns: 1fr 380px; gap: 16px; align-items: start; }
+  @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } }
+  .detail dl { display: grid; grid-template-columns: 78px 1fr; gap: 6px 10px; padding: 14px; margin: 0; }
+  .detail dt { color: var(--muted); font-size: 12px; }
+  .detail dd { margin: 0; font-size: 13px; word-break: break-all; }
+  .detail section { border-top: 1px solid var(--border); }
+  .detail h3 { font-size: 12px; color: var(--muted); margin: 0; padding: 10px 14px 6px; font-weight: 500; }
+  .kv { padding: 0 14px 10px; font-size: 12px; }
+  .kv table { font-size: 12px; }
+  .kv th, .kv td { padding: 5px 8px; }
+  .kv th { position: static; }
+  .ann { padding: 8px 14px; border-bottom: 1px solid rgba(48,54,61,.4); font-size: 12px; }
+  .ann a { color: var(--text); text-decoration: none; }
+  .ann a:hover { color: var(--accent); }
+  .ann .t { color: var(--muted); font-size: 11px; }
+  .scroll { max-height: 320px; overflow-y: auto; }
+  .suggest {
+    position: absolute; z-index: 20; background: var(--panel-2);
+    border: 1px solid var(--border); border-radius: var(--radius); margin-top: 4px;
+    width: 100%; box-shadow: 0 8px 24px rgba(0,0,0,.5);
+  }
+  .suggest div { padding: 7px 11px; cursor: pointer; font-size: 13px; display: flex; justify-content: space-between; }
+  .suggest div:hover { background: rgba(88,166,255,.15); }
+  .suggest .c { color: var(--muted); font-size: 12px; }
+  .wrap { position: relative; }
+</style>
+</head>
+<body>
+<header>
+  <h1>For<span>-A</span></h1>
+  <div class="status"><span class="dot" id="dot"></span><span id="status">连接中…</span></div>
+  <div class="spacer"></div>
+  <div class="wrap">
+    <div class="search-box">
+      <input type="text" id="q" placeholder="代码 / 名称 / 拼音，如 600519、zgpa" autocomplete="off">
+      <button id="addBtn">加入自选</button>
+    </div>
+    <div class="suggest" id="suggest" style="display:none"></div>
+  </div>
+  <button class="ghost" id="reload">刷新</button>
+</header>
+
+<main>
+  <div class="layout">
+    <div class="card">
+      <div class="card-head">
+        自选股 <span class="hint" id="count">0 只</span>
+        <span class="spacer"></span>
+        <span class="hint" id="polled"></span>
+      </div>
+      <div id="tableWrap"><div class="empty">正在加载…</div></div>
+    </div>
+
+    <div class="card detail" id="detail">
+      <div class="card-head">个股详情</div>
+      <div class="empty">点击左侧任意一行查看详情</div>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let ws = null, prev = {};
+
+function fmt(n, d) {
+  d = d === undefined ? 2 : d;
+  if (n === null || n === undefined || n === '' || isNaN(n)) return '-';
+  return Number(n).toLocaleString('zh-CN', {minimumFractionDigits: d, maximumFractionDigits: d});
+}
+function sign(n) { return n > 0 ? 'up' : (n < 0 ? 'down' : ''); }
+function money(n) {
+  if (!n) return '-';
+  const a = Math.abs(n);
+  if (a >= 1e8) return (n/1e8).toFixed(2) + '亿';
+  if (a >= 1e4) return (n/1e4).toFixed(2) + '万';
+  return fmt(n, 0);
+}
+
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.onopen = () => { $('dot').className = 'dot live'; $('status').textContent = '已连接'; };
+  ws.onclose = () => { $('dot').className = 'dot err'; $('status').textContent = '已断开，重连中…'; setTimeout(connect, 2000); };
+  ws.onerror = () => { $('dot').className = 'dot err'; };
+  ws.onmessage = e => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'quotes') {
+      renderQuotes(msg.quotes);
+      if (msg.polled_at) $('polled').textContent = '更新于 ' + msg.polled_at.replace('T',' ').slice(11);
+    }
+  };
+}
+
+function renderQuotes(quotes) {
+  $('count').textContent = quotes.length + ' 只';
+  if (!quotes.length) {
+    $('tableWrap').innerHTML = '<div class="empty">自选股为空，用上方搜索框添加</div>';
+    return;
+  }
+  const head = `<thead><tr>
+    <th class="l">名称 / 代码</th><th class="l">最新价</th><th>涨跌额</th><th>涨跌幅</th>
+    <th>最高</th><th>最低</th><th>换手%</th><th>成交额</th><th>主力净额</th>
+    <th class="l">行业 / 概念</th><th></th></tr></thead>`;
+  const rows = quotes.map(q => {
+    const p = prev[q.code];
+    const changed = p !== undefined && p !== q.price;
+    prev[q.code] = q.price;
+    const tags = [];
+    if (q.industry) tags.push(`<span class="tag">${q.industry}</span>`);
+    if (q.region) tags.push(`<span class="tag region">${q.region}</span>`);
+    (q.concepts || []).slice(0, 3).forEach(c => tags.push(`<span class="tag concept">${c}</span>`));
+    return `<tr data-code="${q.code}" class="${changed ? 'flash' : ''}">
+      <td class="l"><strong>${q.name}</strong> <span style="color:var(--muted)">${q.code}</span></td>
+      <td class="l price ${sign(q.change)}">${fmt(q.price)}</td>
+      <td class="${sign(q.change)}">${q.change > 0 ? '+' : ''}${fmt(q.change)}</td>
+      <td class="${sign(q.change)}">${q.change_pct > 0 ? '+' : ''}${fmt(q.change_pct)}%</td>
+      <td>${fmt(q.high)}</td><td>${fmt(q.low)}</td>
+      <td>${fmt(q.turnover)}</td>
+      <td>${money(q.amount)}</td>
+      <td class="${sign(q.main_net_inflow)}">${money(q.main_net_inflow)}</td>
+      <td class="l"><div class="tags">${tags.join('')}</div></td>
+      <td><button class="x" data-del="${q.code}" title="移出自选">✕</button></td>
+    </tr>`;
+  }).join('');
+  $('tableWrap').innerHTML = `<table>${head}<tbody>${rows}</tbody></table>`;
+  document.querySelectorAll('tbody tr').forEach(tr => tr.onclick = e => {
+    if (e.target.dataset.del) return;
+    showDetail(tr.dataset.code);
+  });
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    await fetch('/api/watchlist/' + encodeURIComponent(b.dataset.del), {method: 'DELETE'});
+    delete prev[b.dataset.del];
+  });
+}
+
+async function showDetail(code) {
+  $('detail').innerHTML = '<div class="card-head">个股详情</div><div class="empty">加载中…</div>';
+  const r = await fetch('/api/stock/' + encodeURIComponent(code));
+  if (!r.ok) { $('detail').innerHTML = '<div class="empty">加载失败</div>'; return; }
+  const d = await r.json();
+  const p = d.profile || {};
+  const boards = d.boards || [];
+  const mainBiz = (p.main_business || []).slice(0, 8);
+  const peers = (p.peers || []).slice(0, 8);
+  $('detail').innerHTML = `
+    <div class="card-head">${p.name || code} <span class="hint">${code}</span></div>
+    <dl>
+      <dt>全称</dt><dd>${p.full_name || '-'}</dd>
+      <dt>行业</dt><dd>${p.industry || '-'}</dd>
+      <dt>类型</dt><dd>${p.security_type || '-'}</dd>
+      <dt>注册地</dt><dd>${p.province || '-'}</dd>
+      <dt>员工</dt><dd>${p.employees ? p.employees.toLocaleString('zh-CN') + ' 人' : '-'}</dd>
+    </dl>
+    ${p.business_scope ? `<section><h3>经营范围</h3><div class="kv" style="padding:0 14px 12px;line-height:1.6">${p.business_scope}</div></section>` : ''}
+    ${mainBiz.length ? `<section><h3>主营构成</h3><div class="kv"><table>
+      <thead><tr><th class="l">项目</th><th>收入(亿)</th><th>占比</th></tr></thead><tbody>
+      ${mainBiz.map(m => `<tr><td class="l">${m.item || '-'}</td><td>${m.income ? fmt(Number(m.income)/1e8) : '-'}</td><td>${m.ratio ? fmt(Number(m.ratio)) + '%' : '-'}</td></tr>`).join('')}
+      </tbody></table></div></section>` : ''}
+    ${boards.length ? `<section><h3>所属行业板块（${boards.length}）</h3><div class="kv"><table>
+      <thead><tr><th class="l">板块</th><th>涨跌幅</th><th>主力净额</th></tr></thead><tbody>
+      ${boards.slice(0,10).map(b => `<tr><td class="l">${b.name}</td><td class="${sign(b.change_pct)}">${fmt(b.change_pct)}%</td><td class="${sign(b.main_net_inflow)}">${money(b.main_net_inflow)}</td></tr>`).join('')}
+      </tbody></table></div></section>` : ''}
+    ${peers.length ? `<section><h3>同业对比</h3><div class="kv"><table>
+      <thead><tr><th class="l">对比项</th><th>同业</th></tr></thead><tbody>
+      ${peers.map(x => `<tr><td class="l">${x.CORRE_SECURITY_NAME || '-'}</td><td>${x.YYSRTB ?? '-'}% / 毛利 ${x.MGSYTB ?? '-'}%</td></tr>`).join('')}
+      </tbody></table></div></section>` : ''}
+    ${(d.announcements || []).length ? `<section><h3>最新公告</h3><div class="scroll">
+      ${d.announcements.map(a => `<div class="ann"><a href="${a.url}" target="_blank">${a.title}</a><div class="t">${a.publish_time.replace('T',' ').slice(0,16)}</div></div>`).join('')}
+    </div></section>` : ''}
+  `;
+}
+
+// ---- 搜索 ----
+let timer = null;
+$('q').oninput = e => {
+  clearTimeout(timer);
+  const kw = e.target.value.trim();
+  if (!kw) { $('suggest').style.display = 'none'; return; }
+  timer = setTimeout(async () => {
+    const r = await fetch('/api/search?q=' + encodeURIComponent(kw));
+    const d = await r.json();
+    if (!d.items.length) { $('suggest').style.display = 'none'; return; }
+    $('suggest').innerHTML = d.items.map(i => `<div data-code="${i.code}"><span>${i.name}</span><span class="c">${i.code}</span></div>`).join('');
+    $('suggest').style.display = 'block';
+    $('suggest').querySelectorAll('div').forEach(d2 => d2.onclick = () => {
+      addCode(d2.dataset.code); $('suggest').style.display = 'none'; $('q').value = '';
+    });
+  }, 220);
+};
+$('q').onkeydown = e => { if (e.key === 'Enter') { const f = $('suggest').querySelector('div'); if (f) f.click(); } };
+
+async function addCode(code) {
+  const r = await fetch('/api/watchlist', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({code})
+  });
+  const d = await r.json();
+  if (!r.ok) alert(d.detail || '添加失败');
+}
+
+$('addBtn').onclick = () => {
+  const v = $('q').value.trim();
+  if (!v) return;
+  const f = $('suggest').querySelector('div');
+  if (f) f.click(); else addCode(v);
+  $('q').value = '';
+};
+$('reload').onclick = () => fetch('/api/quotes').then(r => r.json()).then(d => renderQuotes(d.quotes || []));
+
+connect();
+</script>
+</body>
+</html>

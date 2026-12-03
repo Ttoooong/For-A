@@ -61,6 +61,7 @@ rules:
       - 中标
 
 poll:
+  # 轮询间隔（秒）。免费源快照粒度是 3 秒，调到 1~2 不会拿到更新的数据
   interval_seconds: 15
   announcement_interval_seconds: 300
 
@@ -77,4 +78,5 @@ alerts:
       env_secret: FORA_LARK_SIGN_SECRET
 
 storage:
+  # for-a serve 看板建议用独立的库，避免和告警监控的快照混在一起
   path: for_a.db

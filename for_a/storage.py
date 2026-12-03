@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import threading
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -20,8 +21,10 @@ class Storage:
             directory = os.path.dirname(os.path.abspath(path))
             if directory:
                 os.makedirs(directory, exist_ok=True)
-        self.conn = sqlite3.connect(path)
+        self.conn = sqlite3.connect(path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
+        # 轮询线程与请求线程共用一个连接，写操作需要串行化
+        self._lock = threading.Lock()
         self._init_schema()
 
     def _init_schema(self) -> None:
@@ -47,6 +50,17 @@ class Storage:
                 title       TEXT,
                 publish_time TEXT,
                 created_at  TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS watchlist (
+                code       TEXT PRIMARY KEY,
+                name       TEXT,
+                added_at   TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS profiles (
+                code        TEXT PRIMARY KEY,
+                payload     TEXT NOT NULL,
+                fetched_at  TEXT NOT NULL
             );
             """
         )
@@ -132,6 +146,85 @@ class Storage:
 
     def close(self) -> None:
         self.conn.close()
+
+    # ---------- 自选股 ----------
+
+    def watchlist(self) -> list:
+        """按排序顺序返回自选股。"""
+        return self.conn.execute(
+            "SELECT * FROM watchlist ORDER BY sort_order, added_at"
+        ).fetchall()
+
+    def watchlist_codes(self) -> list:
+        return [str(row["code"]) for row in self.watchlist()]
+
+    def add_to_watchlist(self, code: str, name: str = "") -> bool:
+        """加入自选。已存在则更新名称并返回 False。"""
+        with self._lock:
+            exists = self.conn.execute(
+                "SELECT 1 FROM watchlist WHERE code = ?", (code,)
+            ).fetchone()
+            if exists:
+                if name:
+                    self.conn.execute(
+                        "UPDATE watchlist SET name = ? WHERE code = ?", (name, code)
+                    )
+                    self.conn.commit()
+                return False
+            order = self.conn.execute(
+                "SELECT COALESCE(MAX(sort_order), 0) + 1 FROM watchlist"
+            ).fetchone()[0]
+            self.conn.execute(
+                "INSERT INTO watchlist (code, name, added_at, sort_order) "
+                "VALUES (?, ?, ?, ?)",
+                (code, name, datetime.now().isoformat(timespec="seconds"), order),
+            )
+            self.conn.commit()
+            return True
+
+    def remove_from_watchlist(self, code: str) -> bool:
+        with self._lock:
+            cursor = self.conn.execute(
+                "DELETE FROM watchlist WHERE code = ?", (code,)
+            )
+            self.conn.commit()
+            return cursor.rowcount > 0
+
+    def in_watchlist(self, code: str) -> bool:
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT 1 FROM watchlist WHERE code = ?", (code,)
+            ).fetchone()
+            return row is not None
+
+    # ---------- 基本面缓存 ----------
+
+    def save_profile(self, code: str, payload: str) -> None:
+        with self._lock:
+            self.conn.execute(
+                "INSERT OR REPLACE INTO profiles (code, payload, fetched_at) "
+                "VALUES (?, ?, ?)",
+                (code, payload, datetime.now().isoformat(timespec="seconds")),
+            )
+            self.conn.commit()
+
+    def load_profile(
+        self, code: str, max_age_seconds: float = 86400.0
+    ) -> Optional[str]:
+        """读取缓存的基本面 JSON。超过 ``max_age_seconds`` 视为过期返回 None。"""
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT payload, fetched_at FROM profiles WHERE code = ?", (code,)
+            ).fetchone()
+        if row is None:
+            return None
+        try:
+            fetched_at = datetime.fromisoformat(str(row["fetched_at"]))
+        except (TypeError, ValueError):
+            return None
+        if (datetime.now() - fetched_at).total_seconds() > max_age_seconds:
+            return None
+        return str(row["payload"])
 
     def __enter__(self) -> "Storage":
         return self

@@ -7,6 +7,7 @@ from typing import Dict, Type
 from .base import QuoteSource
 from .cninfo import CninfoSource
 from .eastmoney import EastmoneySource
+from .eastmoney_batch import EastmoneyBatchSource
 from .sina import SinaSource
 from .tencent import TencentSource
 
@@ -15,12 +16,13 @@ __all__ = [
     "TencentSource",
     "SinaSource",
     "EastmoneySource",
+    "EastmoneyBatchSource",
     "CninfoSource",
     "build_source",
     "SOURCE_NAMES",
 ]
 
-SOURCE_NAMES = ("tencent", "sina", "eastmoney", "cninfo")
+SOURCE_NAMES = ("tencent", "sina", "eastmoney", "eastmoney_batch", "cninfo")
 
 
 def build_source(name: str, client) -> QuoteSource:
@@ -29,6 +31,7 @@ def build_source(name: str, client) -> QuoteSource:
         "tencent": TencentSource,
         "sina": SinaSource,
         "eastmoney": EastmoneySource,
+        "eastmoney_batch": EastmoneyBatchSource,
         "cninfo": CninfoSource,
     }
     if name not in registry:

@@ -1,6 +1,10 @@
 requests>=2.31.0
 PyYAML>=6.0
 
+# Web 服务（for-a serve 命令）
+fastapi>=0.110
+uvicorn[standard]>=0.27
+
 # 可选：通达信协议层（tick 级分笔/盘口）
 # pip install pytdx
 
