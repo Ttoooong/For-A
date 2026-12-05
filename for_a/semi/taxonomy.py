@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Dict, List
 
 from .models import (
@@ -18,6 +19,7 @@ from .models import (
     PERIOD_ACTUAL,
     PERIOD_FORECAST,
     TIER_INDUSTRY_PRESS,
+    TIER_MARKET,
     TIER_OFFICIAL,
     TIER_PROXY,
     TIER_SPOT_QUOTE,
@@ -132,6 +134,59 @@ for _seg_code, _seg_info in SEGMENTS.items():
         "description": f"{_seg_info['name']} 环节新闻提及热度（按标题关键词统计）",
     }
 
+# ---- 市场行情指标（tier=market）----
+# 指数点位与板块涨跌幅来自东财 push2，个股股价来自腾讯行情；均属市场估值，不是产业价格。
+
+_MARKET_INDICES = {
+    "market_index_ndx": ("纳斯达克指数", "100.NDX"),
+    "market_index_spx": ("标普500指数", "100.SPX"),
+    "market_index_djia": ("道琼斯指数", "100.DJIA"),
+    "market_index_twii": ("台湾加权指数", "100.TWII"),
+    "market_index_hsi": ("恒生指数", "100.HSI"),
+    "market_index_sse": ("上证指数", "1.000001"),
+    "market_index_cyb": ("创业板指", "0.399006"),
+    "market_index_kc50": ("科创50指数", "1.000688"),
+    "market_index_semi": ("半导体板块指数", "90.BK1036"),
+}
+for _idx_code, (_idx_name, _idx_secid) in _MARKET_INDICES.items():
+    INDICATORS[_idx_code] = {
+        "name": _idx_name,
+        "unit": "点",
+        "tier": TIER_MARKET,
+        "segment_code": None,
+        "source": "东方财富",
+        "description": f"{_idx_name}实时点位（secid={_idx_secid}）",
+    }
+
+INDICATORS["market_semi_change"] = {
+    "name": "半导体板块涨跌幅",
+    "unit": "%",
+    "tier": TIER_MARKET,
+    "segment_code": None,
+    "source": "东方财富",
+    "description": "半导体板块（BK1036）当日涨跌幅",
+}
+
+# ---- 业绩预告指标（period_type=forecast，绝不与实际值混列）----
+INDICATORS["company_forecast_profit"] = {
+    "name": "公司预测净利润",
+    "unit": "亿",
+    "tier": TIER_PROXY,
+    "segment_code": None,
+    "source": "东方财富",
+    "description": "公司业绩预告净利润区间中值（预测值）",
+    "period_type": PERIOD_FORECAST,
+}
+INDICATORS["company_forecast_profit_growth"] = {
+    "name": "公司预测净利润同比",
+    "unit": "%",
+    "tier": TIER_PROXY,
+    "segment_code": None,
+    "source": "东方财富",
+    "description": "公司业绩预告净利润同比增速区间中值（预测值）",
+    "period_type": PERIOD_FORECAST,
+}
+
 # ---- 公司 ----
 
 COMPANIES: Dict[str, dict] = {
@@ -174,6 +229,20 @@ COMPANIES: Dict[str, dict] = {
     "ASML": {"name": "阿斯麦", "market": "US", "segment_codes": ["equipment_litho"]},
     "AVGO": {"name": "博通", "market": "US", "segment_codes": ["design_logic", "design_rf"]},
 }
+
+# 个股股价指标（tier=market）：由腾讯行情批量接口产出，代码形如 stock_price_<code>。
+# 腾讯行情仅覆盖 A 股与美股，台股无公开接口，故不为台股生成股价指标。
+for _comp_code, _comp_info in COMPANIES.items():
+    if _comp_info.get("market") not in ("A", "US"):
+        continue
+    INDICATORS[f"stock_price_{_comp_code}"] = {
+        "name": f"{_comp_info['name']}股价",
+        "unit": "本币",
+        "tier": TIER_MARKET,
+        "segment_code": None,
+        "source": "腾讯财经",
+        "description": f"{_comp_info['name']}最新成交价（A股/港股/美股本币计价）",
+    }
 
 # ---- 公司-指标传导映射 ----
 
@@ -310,3 +379,27 @@ SEMI_KEYWORDS: List[str] = [
     "产能", "扩产", "减产", "库存", "去库存", "周期",
     "国产替代", "自主可控", "长鑫", "长江存储",
 ]
+
+# 新闻过滤剔除过于宽泛、跨行业高频的词，避免大量误报
+_NEWS_EXCLUDE = {"IP", "CIS", "周期", "产能", "扩产", "减产", "库存", "去库存"}
+SEMI_NEWS_KEYWORDS: List[str] = [k for k in SEMI_KEYWORDS if k not in _NEWS_EXCLUDE]
+
+# 拉丁字母关键词需按词边界匹配（避免 IP 命中 ship/HIP 等）
+_ASCII_KEYWORD_RE = {
+    kw: re.compile(rf"(?<![a-z0-9]){re.escape(kw.lower())}(?![a-z0-9])")
+    for kw in SEMI_NEWS_KEYWORDS
+    if kw.isascii()
+}
+
+
+def match_semi_keywords(text: str) -> List[str]:
+    """返回文本命中的半导体关键词（拉丁词按词边界匹配）。"""
+    lower = text.lower()
+    matched: List[str] = []
+    for kw in SEMI_NEWS_KEYWORDS:
+        if kw.isascii():
+            if _ASCII_KEYWORD_RE[kw].search(lower):
+                matched.append(kw)
+        elif kw in text:
+            matched.append(kw)
+    return matched

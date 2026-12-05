@@ -26,7 +26,11 @@
 
   <section class="panel">
     {% if segment and segment_info %}
-    <h2 class="panel-title">{{ segment_info.name }}</h2>
+    <h2 class="panel-title">{{ segment_info.name }}
+      {% if segment_heat_value is not none %}
+      <span class="heat-chip">新闻热度 {{ segment_heat_value|int }} 条</span>
+      {% endif %}
+    </h2>
     {% if segment_info.description %}
     <p class="seg-desc">{{ segment_info.description }}</p>
     {% endif %}
@@ -54,16 +58,19 @@
 
     <h3 class="sub-title">该环节指标</h3>
     {% if indicators %}
-    <table class="data-table">
+    <table class="data-table compact">
       <thead>
-        <tr><th>代码</th><th>名称</th><th>单位</th><th>层级</th><th>来源</th></tr>
+        <tr><th>名称</th><th>最新值</th><th>周期</th><th>层级</th><th>来源</th></tr>
       </thead>
       <tbody>
         {% for ind in indicators %}
         <tr>
-          <td>{{ ind.code }}</td>
           <td>{{ ind.name }}</td>
-          <td>{{ ind.unit or '' }}</td>
+          <td>
+            {% if ind.latest %}{{ ind.latest.value if ind.latest.value is not none else '—' }} {{ ind.unit or '' }}
+            {% else %}—{% endif %}
+          </td>
+          <td>{{ ind.latest.period if ind.latest else '—' }}</td>
           <td><span class="tier-badge tier-{{ ind.tier }}">{{ ind.tier }}</span></td>
           <td>{{ ind.source or '' }}</td>
         </tr>
@@ -99,9 +106,9 @@
     {% else %}
     <h2 class="panel-title">环节概览</h2>
     {% if segments %}
-    <table class="data-table">
+    <table class="data-table compact">
       <thead>
-        <tr><th>代码</th><th>名称</th><th>类别</th><th>描述</th></tr>
+        <tr><th>代码</th><th>名称</th><th>类别</th><th>新闻热度</th><th>描述</th></tr>
       </thead>
       <tbody>
         {% for s in segments %}
@@ -109,6 +116,7 @@
           <td><a href="/chain?segment={{ s.code }}">{{ s.code }}</a></td>
           <td>{{ s.name }}</td>
           <td>{{ s.category }}</td>
+          <td>{{ segment_heat.get(s.code, '—') if segment_heat else '—' }}</td>
           <td>{{ s.description or '' }}</td>
         </tr>
         {% endfor %}

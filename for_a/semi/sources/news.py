@@ -1,132 +1,91 @@
-"""东方财富半导体新闻数据源。
+"""东方财富 7x24 快讯数据源。
 
-从东财搜索接口获取半导体相关新闻/公告，用 SEMI_KEYWORDS 过滤，
-生成 News 对象。
+从东财快讯接口拉取最新财经快讯，用 SEMI_KEYWORDS 过滤半导体相关条目，
+与新浪快讯、TrendForce 新闻形成互补。
 """
 
 from __future__ import annotations
 
 import json
 import logging
-import re
 from datetime import datetime
-from typing import List, Optional
+from typing import List
 
 from .base import CollectContext, CollectResult, SemiSource
+from .trendforce_news import TrendforceNewsSource
 from ..models import News, SourceStatus
-from ..taxonomy import SEMI_KEYWORDS
+from ..taxonomy import match_semi_keywords
 
 logger = logging.getLogger(__name__)
 
-_DEFAULT_HOST = "https://search-api-web.eastmoney.com"
-_DEFAULT_MIRROR = "https://searchapi.eastmoney.com"
-_ENDPOINT = "/search/jsonp"
-_REFERER = "https://so.eastmoney.com/"
+_KUAIXUN_URL = (
+    "https://newsapi.eastmoney.com/kuaixun/v1/"
+    "getlist_102_ajaxResult_50_1_.html"
+)
+_REFERER = "https://finance.eastmoney.com/"
 
 
 class NewsSource(SemiSource):
-    """东方财富半导体新闻数据源。"""
+    """东方财富快讯数据源。"""
 
     name = "news"
 
     def run(self, ctx: CollectContext) -> CollectResult:
-        """搜索半导体相关新闻并用关键词过滤。"""
         try:
-            host = ctx.host_map.get("news", _DEFAULT_HOST)
-            mirror = ctx.mirror_map.get("news", _DEFAULT_MIRROR)
-            news_list: List[News] = []
-            # 取前几个关键词进行搜索
-            for keyword in SEMI_KEYWORDS[:8]:
-                items = self._search(ctx, host, mirror, keyword)
-                for item in items:
-                    news_list.append(item)
-                if len(news_list) >= 50:
-                    break
-            # 去重
-            seen = set()
-            deduped: List[News] = []
-            for n in news_list:
-                if n.url in seen:
-                    continue
-                seen.add(n.url)
-                deduped.append(n)
-            if not deduped:
-                return CollectResult(
-                    source_status=SourceStatus(
-                        source=self.name, ok=True, detail="未搜索到半导体新闻"
-                    )
-                )
-            return CollectResult(
-                news=deduped,
-                source_status=SourceStatus(source=self.name, ok=True),
+            text = ctx.client.get_text(
+                _KUAIXUN_URL,
+                headers={"Referer": _REFERER},
             )
+            payload = self._parse_js(text)
         except Exception as exc:  # noqa: BLE001
-            logger.warning("东财新闻采集失败: %s", exc)
+            logger.warning("东财快讯采集失败: %s", exc)
+            return CollectResult(
+                source_status=SourceStatus(source=self.name, ok=False, detail=str(exc))
+            )
+        items = payload.get("LivesList") or []
+        news = self._filter(items)
+        if not news:
             return CollectResult(
                 source_status=SourceStatus(
-                    source=self.name, ok=False, detail=str(exc)
+                    source=self.name, ok=True, detail="未匹配到半导体快讯"
                 )
             )
-
-    def _search(
-        self,
-        ctx: CollectContext,
-        host: str,
-        mirror: str,
-        keyword: str,
-    ) -> List[News]:
-        """调用东财搜索接口，返回新闻列表。"""
-        param = json.dumps({
-            "keyword": keyword,
-            "type": "cmsArticleWebOld",
-            "pageIndex": 1,
-            "pageSize": 10,
-            "extra": "",
-        })
-        params = {"cb": "jQuery_callback", "param": param}
-        for base_url in (host, mirror):
-            try:
-                text = ctx.client.get_text(
-                    f"{base_url}{_ENDPOINT}",
-                    params=params,
-                    headers={"Referer": _REFERER},
-                )
-                payload = self._parse_jsonp(text)
-                return self._parse_articles(payload, keyword)
-            except Exception as exc:  # noqa: BLE001
-                logger.debug("东财搜索 %s 镜像 %s 失败: %s", keyword, base_url, exc)
-        return []
+        return CollectResult(
+            news=news,
+            source_status=SourceStatus(
+                source=self.name, ok=True, detail=f"{len(news)} 条快讯"
+            ),
+        )
 
     @staticmethod
-    def _parse_jsonp(text: str) -> dict:
-        """解析 JSONP 响应，剥离回调包裹。"""
-        start = text.find("(")
-        end = text.rfind(")")
-        if start >= 0 and end > start:
-            return json.loads(text[start + 1:end])
-        return json.loads(text)
+    def _parse_js(text: str) -> dict:
+        """解析 var ajaxResult={...}; 形式的响应。"""
+        start = text.find("{")
+        end = text.rfind("}")
+        if start < 0 or end <= start:
+            return {}
+        return json.loads(text[start:end + 1])
 
     @staticmethod
-    def _parse_articles(payload: dict, keyword: str) -> List[News]:
-        """从搜索结果中提取新闻。"""
-        news_list: List[News] = []
-        data = payload.get("Data") or payload.get("data") or {}
-        items = data.get("List") or data.get("list") or []
-        if not items and isinstance(data, list):
-            items = data
+    def _filter(items: List[dict]) -> List[News]:
+        seen: set = set()
+        news: List[News] = []
         for item in items:
-            if not isinstance(item, dict):
+            title = str(item.get("title") or "").strip()
+            if not title or title in seen:
                 continue
-            title = item.get("Title") or item.get("title") or ""
-            url = item.get("Url") or item.get("url") or ""
-            pub_date = item.get("Date") or item.get("date") or ""
-            if not title:
+            haystack = title + " " + str(item.get("digest") or "")
+            matched = match_semi_keywords(haystack)
+            if not matched:
                 continue
-            news_list.append(News(
+            seen.add(title)
+            news.append(News(
                 title=title,
-                url=url,
+                url=str(item.get("url_w") or item.get("url_unique") or ""),
                 source="东方财富",
-                published_at=pub_date or datetime.now().isoformat(timespec="seconds"),
-                tags=[keyword],
+                published_at=str(item.get("showtime") or "")
+                or datetime.now().isoformat(timespec="seconds"),
+                tags=matched,
+                segment_codes=TrendforceNewsSource._match_segments(title),
             ))
-        return news_list
+        return news

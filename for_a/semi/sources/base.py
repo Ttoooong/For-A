@@ -34,6 +34,8 @@ class CollectContext:
     client: HttpClient
     host_map: dict = field(default_factory=dict)
     mirror_map: dict = field(default_factory=dict)
+    # 是否回补历史K线（首次/定时任务开启，常驻 Web 轮询关闭以降低请求量）
+    include_history: bool = True
 
 
 class SemiSource(abc.ABC):

@@ -26,6 +26,10 @@ class SemiStorage:
                 os.makedirs(directory, exist_ok=True)
         self.conn = sqlite3.connect(path, check_same_thread=check_same_thread)
         self.conn.row_factory = sqlite3.Row
+        # 允许采集线程与 Web 读线程并发：WAL + 忙等待，避免 database is locked
+        if path != ":memory:":
+            self.conn.execute("PRAGMA journal_mode=WAL")
+        self.conn.execute("PRAGMA busy_timeout=5000")
         self._init_schema()
 
     def _init_schema(self) -> None:
@@ -191,8 +195,14 @@ class SemiStorage:
     def save_observations(self, observations: List[Observation]) -> int:
         count = 0
         for obs in observations:
+            # 同一 (指标, 周期, 实际/预测) 只保留最新一次采集，避免重复刷新产生重复点
             self.conn.execute(
-                "INSERT OR REPLACE INTO semi_observations "
+                "DELETE FROM semi_observations "
+                "WHERE indicator_code = ? AND period = ? AND period_type = ?",
+                (obs.indicator_code, obs.period, obs.period_type),
+            )
+            self.conn.execute(
+                "INSERT INTO semi_observations "
                 "(indicator_code, period, period_type, value, unit, source, "
                 " source_url, tier, collected_at, note) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",

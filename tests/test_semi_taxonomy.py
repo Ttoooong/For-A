@@ -7,6 +7,7 @@ from for_a.semi.models import (
     LINKAGE_COST_BEARER,
     LINKAGE_EXPOSURE,
     TIER_INDUSTRY_PRESS,
+    TIER_MARKET,
     TIER_OFFICIAL,
     TIER_PROXY,
     TIER_SPOT_QUOTE,
@@ -56,8 +57,15 @@ def test_segment_names_nonempty():
 # ---- INDICATORS ----
 
 def test_indicators_count():
-    # 42 个基础指标 + 每个环节一个新闻热度指标
-    assert len(INDICATORS) == 42 + len(SEGMENTS)
+    # 基础指标 + 环节新闻热度 + 市场指数/股价 + 业绩预告
+    assert len(INDICATORS) >= 42 + len(SEGMENTS)
+    for code in (
+        "market_index_sse",
+        "market_semi_change",
+        "company_forecast_profit",
+        "stock_price_688981",
+    ):
+        assert code in INDICATORS
 
 
 def test_indicators_fields():
@@ -74,6 +82,7 @@ def test_indicators_all_tiers_present():
         TIER_INDUSTRY_PRESS,
         TIER_SPOT_QUOTE,
         TIER_PROXY,
+        TIER_MARKET,
         TIER_UNAVAILABLE,
     ):
         assert tier in tiers, f"tier {tier} not represented in INDICATORS"

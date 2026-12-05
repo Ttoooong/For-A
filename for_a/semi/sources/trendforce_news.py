@@ -23,7 +23,7 @@ from ..models import (
 logger = logging.getLogger(__name__)
 
 TRENDFORCE_BASE_URL = "https://www.trendforce.com"
-TRENDFORCE_NEWS_URL = f"{TRENDFORCE_BASE_URL}/presscenter/press/news"
+TRENDFORCE_NEWS_URL = f"{TRENDFORCE_BASE_URL}/news/"
 
 # 新闻关键词 -> 产业链环节码
 _SEGMENT_KEYWORDS = {
@@ -79,22 +79,25 @@ class TrendforceNewsSource(SemiSource):
             )
 
     def _parse_news(self, html: str) -> List[News]:
-        """从 HTML 中提取新闻条目。"""
+        """从新闻列表页提取文章链接与标题。"""
         news_list: List[News] = []
-        # 匹配新闻标题与链接
         pattern = re.compile(
-            r'<a[^>]+href="([^"]+)"[^>]*>([^<]{10,200})</a>',
+            r'href="(https://www\.trendforce\.com/news/(\d{4})/(\d{2})/(\d{2})/[^"#]+)"',
             re.IGNORECASE,
         )
         seen_urls = set()
         for match in pattern.finditer(html):
-            url, title = match.groups()
-            title = title.strip()
-            url = url if url.startswith("http") else f"{TRENDFORCE_BASE_URL}/{url.lstrip('/')}"
+            url, year, month, day = match.group(1), match.group(2), match.group(3), match.group(4)
             if url in seen_urls:
                 continue
-            # 过滤非半导体相关
-            if not self._is_semi_related(title):
+            # 标题在链接后的 h3/h4 中
+            tail = html[match.end(): match.end() + 1200]
+            title_match = re.search(r"<h[34][^>]*>([\s\S]*?)</h[34]>", tail)
+            if not title_match:
+                continue
+            title = re.sub(r"<[^>]+>", " ", title_match.group(1))
+            title = re.sub(r"\s+", " ", title).strip()
+            if len(title) < 8 or "{{" in title or "$item" in title:
                 continue
             segment_codes = self._match_segments(title)
             news_list.append(
@@ -102,13 +105,13 @@ class TrendforceNewsSource(SemiSource):
                     title=title,
                     url=url,
                     source="TrendForce",
-                    published_at=datetime.now().isoformat(timespec="seconds"),
+                    published_at=f"{year}-{month}-{day}T00:00:00",
                     tags=self._extract_tags(title),
                     segment_codes=segment_codes,
                 )
             )
             seen_urls.add(url)
-            if len(news_list) >= 30:
+            if len(news_list) >= 40:
                 break
         return news_list
 

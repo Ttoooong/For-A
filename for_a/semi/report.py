@@ -13,6 +13,7 @@ from .models import (
     LINKAGE_EXPOSURE,
     Report,
     TIER_INDUSTRY_PRESS,
+    TIER_MARKET,
     TIER_OFFICIAL,
     TIER_PROXY,
     TIER_SPOT_QUOTE,
@@ -28,6 +29,7 @@ TIER_LABELS: Dict[str, str] = {
     TIER_INDUSTRY_PRESS: "产业新闻",
     TIER_SPOT_QUOTE: "现货报价",
     TIER_PROXY: "代理指标",
+    TIER_MARKET: "市场行情",
     TIER_UNAVAILABLE: "数据不可得",
 }
 

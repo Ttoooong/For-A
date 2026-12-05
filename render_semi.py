@@ -182,79 +182,11 @@ def main() -> None:
     report = SemiReportBuilder(storage).build(date=today)
     storage.save_report(report)
 
-    # ---- 创建应用 + 渲染页面 ----
-    app = create_semi_app(storage)
-    client = TestClient(app)
+    # ---- 渲染静态站点 ----
+    from for_a.semi.site import render_static_site
 
-    def render_page(path: str, filename: str) -> None:
-        resp = client.get(path)
-        if resp.status_code != 200:
-            print(f"  WARN: {path} returned {resp.status_code}")
-            return
-        html = fix_links(resp.text)
-        filepath = os.path.join(OUTPUT_DIR, filename)
-        with open(filepath, "w", encoding="utf-8") as f:
-            f.write(html)
-        print(f"  {path} -> {filename} ({len(html)} bytes)")
-
-    # 主页面
-    print("渲染主页面...")
-    render_page("/", "index.html")
-    render_page("/price", "price.html")
-    render_page("/chain", "chain.html")
-    render_page("/alerts", "alerts.html")
-    render_page("/report", "report.html")
-
-    # 产业链环节页面
-    print("渲染产业链环节页面...")
-    for seg_code in SEGMENTS:
-        render_page(f"/chain?segment={seg_code}", f"chain_segment_{seg_code}.html")
-
-    # 公司页面
-    print("渲染公司页面...")
-    for company_code in COMPANIES:
-        render_page(f"/company/{company_code}", f"company_{company_code}.html")
-
-    # 价格品种页面
-    print("渲染价格品种页面...")
-    for v in varieties:
-        render_page(f"/price?variety={v}", f"price_variety_{v}.html")
-
-    # 复制静态文件
-    print("复制静态文件...")
-    static_dst = os.path.join(OUTPUT_DIR, "static")
-    shutil.copy(str(STATIC_SRC / "style.css"), os.path.join(static_dst, "style.css"))
-
-    # 自定义 app.js（适配静态站点导航高亮）
-    app_js = """
-/* 半导体看板前端脚本 —— 静态站点版 */
-(function () {
-  "use strict";
-  var path = window.location.pathname.split("/").pop() || "index.html";
-  var links = document.querySelectorAll(".nav-links a");
-  links.forEach(function (link) {
-    var dataPath = link.getAttribute("data-path");
-    if (path === dataPath || (dataPath === "chain.html" && path.indexOf("chain_") === 0)) {
-      link.classList.add("active");
-    }
-  });
-  var varietyInput = document.getElementById("variety-input");
-  if (varietyInput) {
-    varietyInput.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" && varietyInput.value.trim()) {
-        window.location.href = "price_variety_" + encodeURIComponent(varietyInput.value.trim()) + ".html";
-      }
-    });
-  }
-})();
-"""
-    with open(os.path.join(static_dst, "app.js"), "w", encoding="utf-8") as f:
-        f.write(app_js)
-
-    # 统计
-    total = sum(len(files) for _, _, files in os.walk(OUTPUT_DIR))
-    total_size = sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(OUTPUT_DIR) for f in fs)
-    print(f"\n渲染完成: {total} 个文件, {total_size / 1024:.1f} KB")
+    stats = render_static_site(storage, OUTPUT_DIR)
+    print(f"\n渲染完成: {stats['files']} 个文件, {stats['bytes'] / 1024:.1f} KB")
     print(f"输出目录: {OUTPUT_DIR}")
 
 

@@ -1,43 +1,52 @@
 {% extends "base.html" %}
 {% block title %}市场趋势 - 半导体产业情报看板{% endblock %}
 {% block content %}
-<h1 class="page-title">市场趋势</h1>
+<h1 class="page-title">市场趋势
+  <span class="page-sub">数据更新：{{ data_updated or '—' }}</span>
+</h1>
 
-<div class="cards-row">
-  <div class="stat-card">
-    <span class="stat-value">{{ indicator_count }}</span>
-    <span class="stat-label">指标总数</span>
+<div class="kpi-grid">
+  {% for k in kpis %}
+  <div class="kpi-card kpi-{{ k.tone }}">
+    <span class="kpi-label">{{ k.label }}</span>
+    <span class="kpi-value">{{ k.value }}<small>{{ k.unit }}</small></span>
+    <span class="kpi-sub">{{ k.sub }}</span>
   </div>
-  <div class="stat-card">
-    <span class="stat-value">{{ company_count }}</span>
-    <span class="stat-label">公司数</span>
-  </div>
-  <div class="stat-card">
-    <span class="stat-value">{{ segment_count }}</span>
-    <span class="stat-label">环节数</span>
-  </div>
-  <div class="stat-card stat-warn">
-    <span class="stat-value">{{ unavailable_count }}</span>
-    <span class="stat-label">数据不可得指标数</span>
-  </div>
+  {% endfor %}
 </div>
 
 <div class="grid-2col">
   <section class="panel">
-    <h2 class="panel-title">最新观测值</h2>
-    {% if latest_observations %}
-    <table class="data-table">
+    <h2 class="panel-title">A 股半导体相关指数走势</h2>
+    {{ charts.index|safe }}
+  </section>
+  <section class="panel">
+    <h2 class="panel-title">存储现货均价走势（按日聚合）</h2>
+    {{ charts.price|safe }}
+  </section>
+</div>
+
+<div class="grid-2col">
+  <section class="panel">
+    <h2 class="panel-title">产业链新闻热度 Top 12</h2>
+    {{ charts.heat|safe }}
+  </section>
+
+  <section class="panel">
+    <h2 class="panel-title">最新产业观测值</h2>
+    {% if table_observations %}
+    <table class="data-table compact">
       <thead>
-        <tr><th>指标代码</th><th>指标名称</th><th>周期</th><th>数值</th><th>单位</th><th>层级</th></tr>
+        <tr><th>指标</th><th>周期</th><th>数值</th><th>层级</th></tr>
       </thead>
       <tbody>
-        {% for obs in latest_observations %}
+        {% for obs in table_observations %}
         <tr>
-          <td>{{ obs.indicator_code }}</td>
-          <td>{{ obs.indicator_name }}</td>
-          <td>{{ obs.period }}</td>
-          <td>{{ obs.value if obs.value is not none else '—' }}</td>
-          <td>{{ obs.unit or '' }}</td>
+          <td>{{ obs.indicator_name or obs.indicator_code }}</td>
+          <td>{{ obs.period }}
+            {% if obs.period_type == 'forecast' %}<span class="badge-forecast">预测</span>{% endif %}
+          </td>
+          <td>{{ obs.value if obs.value is not none else '—' }} {{ obs.unit or '' }}</td>
           <td><span class="tier-badge tier-{{ obs.tier }}">{{ obs.tier }}</span></td>
         </tr>
         {% endfor %}
@@ -47,14 +56,16 @@
     <p class="empty-hint">暂无数据</p>
     {% endif %}
   </section>
+</div>
 
+<div class="grid-2col">
   <section class="panel">
     <h2 class="panel-title">最新产业新闻</h2>
     {% if news %}
     <ul class="news-list">
       {% for n in news %}
       <li class="news-item">
-        <a href="{{ n.url or '#' }}" class="news-title">{{ n.title }}</a>
+        <a href="{{ n.url or '#' }}" class="news-title" target="_blank" rel="noopener">{{ n.title }}</a>
         <span class="news-meta">{{ n.source }} · {{ n.published_at }}</span>
       </li>
       {% endfor %}
@@ -62,16 +73,36 @@
     {% else %}
     <p class="empty-hint">暂无数据</p>
     {% endif %}
+  </section>
 
+  <section class="panel">
     <h2 class="panel-title">数据源状态</h2>
     {% if source_status %}
     <div class="badges-row">
       {% for s in source_status %}
-      <span class="status-badge {{ 'status-ok' if s.ok else 'status-fail' }}">{{ s.source }}</span>
+      <span class="status-badge {{ 'status-ok' if s.ok else 'status-fail' }}" title="{{ s.detail or '' }}">{{ s.source }}</span>
       {% endfor %}
     </div>
     {% else %}
     <p class="empty-hint">暂无数据源信息</p>
+    {% endif %}
+
+    <h2 class="panel-title">最近采集批次</h2>
+    {% if runs %}
+    <table class="data-table compact">
+      <thead><tr><th>数据源</th><th>状态</th><th>开始时间</th></tr></thead>
+      <tbody>
+        {% for r in runs %}
+        <tr>
+          <td>{{ r.source }}</td>
+          <td>{{ '成功' if r.ok else '失败' }}</td>
+          <td>{{ r.started_at or '' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty-hint">暂无采集记录</p>
     {% endif %}
   </section>
 </div>

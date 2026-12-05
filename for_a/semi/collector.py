@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 # 现货品种 -> indicator_code 映射
 _DRAM_PREFIXES = ("DDR", "GDDR", "LPDDR")
-_NAND_PREFIXES = ("NAND",)
+_NAND_PREFIXES = ("NAND", "SLC", "MLC", "MicroSD")
 
 
 class SemiCollector:
@@ -44,12 +44,13 @@ class SemiCollector:
         # 镜像映射默认为空，由各数据源内部回退
         self.mirror_map: dict = {}
 
-    def collect_all(self) -> Dict[str, dict]:
+    def collect_all(self, include_history: bool = True) -> Dict[str, dict]:
         """调度全部数据源，保存结果并返回汇总摘要。"""
         ctx = CollectContext(
             client=self.client,
             host_map=self.host_map,
             mirror_map=self.mirror_map,
+            include_history=include_history,
         )
         summary: Dict[str, dict] = {}
         for name in SOURCE_NAMES:
@@ -112,13 +113,19 @@ class SemiCollector:
 
         dram_prices = [
             p for p in prices
-            if any(p.variety.startswith(prefix) for prefix in _DRAM_PREFIXES)
-            and p.price is not None
+            if p.price is not None
+            and (
+                "DRAM" in (p.note or "")
+                or any(p.variety.startswith(prefix) for prefix in _DRAM_PREFIXES)
+            )
         ]
         nand_prices = [
             p for p in prices
-            if any(p.variety.startswith(prefix) for prefix in _NAND_PREFIXES)
-            and p.price is not None
+            if p.price is not None
+            and (
+                "NAND" in (p.note or "")
+                or any(p.variety.startswith(prefix) for prefix in _NAND_PREFIXES)
+            )
         ]
 
         if dram_prices:

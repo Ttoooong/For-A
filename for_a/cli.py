@@ -195,14 +195,84 @@ def cmd_semi_report(args: argparse.Namespace) -> int:
 
 
 def cmd_semi_serve(args: argparse.Namespace) -> int:
-    """启动 Web 看板。"""
+    """启动 Web 看板，可选后台自动采集。"""
+    import threading
+    import time
+    from datetime import datetime
+
     import uvicorn
-    SemiStorage, seed_fn, _, _ = _semi_imports()
+
+    SemiStorage, seed_fn, SemiCollector, SemiReportBuilder = _semi_imports()
     from .semi.web import create_semi_app
+
     storage = SemiStorage(args.db, check_same_thread=False)
     seed_fn(storage)
+
+    interval = max(0, int(getattr(args, "interval", 0) or 0))
+    if interval > 0:
+        def _refresh_loop() -> None:
+            first = True
+            while True:
+                try:
+                    worker = SemiStorage(args.db)
+                    collector = SemiCollector(
+                        storage=worker,
+                        client=HttpClient(timeout=20, min_interval=0.5),
+                    )
+                    summary = collector.collect_all(include_history=first)
+                    ok = sum(1 for info in summary.values() if info["ok"])
+                    report = SemiReportBuilder(worker).build(
+                        date=datetime.now().strftime("%Y-%m-%d")
+                    )
+                    worker.save_report(report)
+                    worker.close()
+                    print(f"[自动采集] {ok}/{len(summary)} 个数据源成功")
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[自动采集] 失败：{exc}")
+                first = False
+                time.sleep(interval)
+
+        threading.Thread(target=_refresh_loop, daemon=True).start()
+        print(f"后台自动采集已启动：每 {interval} 秒一轮")
+
     app = create_semi_app(storage)
     uvicorn.run(app, host=args.host, port=args.port)
+    return 0
+
+
+def cmd_semi_update(args: argparse.Namespace) -> int:
+    """采集数据并生成静态看板站点（供定时任务/部署使用）。"""
+    from datetime import datetime
+
+    SemiStorage, seed_fn, SemiCollector, SemiReportBuilder = _semi_imports()
+    from .semi.site import render_static_site
+
+    storage = SemiStorage(args.db, check_same_thread=False)
+    seed_fn(storage)
+
+    if not args.no_collect:
+        client = HttpClient(timeout=args.timeout, min_interval=0.3)
+        collector = SemiCollector(storage=storage, client=client)
+        summary = collector.collect_all(include_history=not args.skip_history)
+        print("半导体数据采集完成：")
+        for name, info in summary.items():
+            status = "✓" if info["ok"] else "✗"
+            print(
+                f"  {status} {name}: obs={info['observations']} "
+                f"prices={info['prices']} news={info['news']}"
+            )
+
+    report = SemiReportBuilder(storage).build(
+        date=datetime.now().strftime("%Y-%m-%d")
+    )
+    storage.save_report(report)
+
+    stats = render_static_site(storage, args.out)
+    print(
+        f"静态站点已生成：{args.out}"
+        f"（{stats['files']} 个文件，{stats['bytes'] / 1024:.1f} KB）"
+    )
+    storage.close()
     return 0
 
 
@@ -258,7 +328,25 @@ def build_parser() -> argparse.ArgumentParser:
     semi_serve.add_argument("--db", default="for_a.db")
     semi_serve.add_argument("--host", default="0.0.0.0")
     semi_serve.add_argument("--port", type=int, default=8000)
+    semi_serve.add_argument(
+        "--interval", type=int, default=1800,
+        help="后台自动采集间隔（秒），0 表示关闭",
+    )
     semi_serve.set_defaults(func=cmd_semi_serve)
+
+    semi_update = semi_sub.add_parser(
+        "update", help="采集并生成静态看板站点（定时更新用）"
+    )
+    semi_update.add_argument("--db", default="for_a.db")
+    semi_update.add_argument("--out", default="/tmp/semi_static", help="静态站点输出目录")
+    semi_update.add_argument("--timeout", type=float, default=15.0)
+    semi_update.add_argument(
+        "--skip-history", action="store_true", help="跳过历史K线回补"
+    )
+    semi_update.add_argument(
+        "--no-collect", action="store_true", help="仅用现有数据重新渲染"
+    )
+    semi_update.set_defaults(func=cmd_semi_update)
 
     return parser
 

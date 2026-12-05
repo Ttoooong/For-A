@@ -41,7 +41,7 @@ _QUOTE_FIELDS = ",".join([
     "f167",  # 市净率 ×100
 ])
 
-_QUOTE_HOST = "https://push2.eastmoney.com"
+_QUOTE_HOST = "https://push2test.eastmoney.com"
 _QUOTE_ENDPOINT = "/api/qt/stock/get"
 _EASTMONEY_MARKET_PREFIX = {"SH": "1", "SZ": "0", "BJ": "0"}
 

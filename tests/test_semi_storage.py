@@ -14,10 +14,10 @@ from for_a.semi.models import (
 )
 from for_a.semi.seed import seed
 from for_a.semi.storage import SemiStorage
-from for_a.semi.taxonomy import SEGMENTS
+from for_a.semi.taxonomy import INDICATORS
 
-# 42 个基础指标 + 每个环节一个新闻热度指标
-_EXPECTED_INDICATORS = 42 + len(SEGMENTS)
+# 种子应导入 taxonomy 中定义的全部指标
+_EXPECTED_INDICATORS = len(INDICATORS)
 
 
 # ---- 辅助函数 ----

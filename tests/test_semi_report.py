@@ -8,6 +8,7 @@ from for_a.semi.models import (
     LINKAGE_EXPOSURE,
     Report,
     TIER_INDUSTRY_PRESS,
+    TIER_MARKET,
     TIER_OFFICIAL,
     TIER_PROXY,
     TIER_SPOT_QUOTE,
@@ -71,12 +72,13 @@ def test_report_empty_storage():
 
 
 def test_tier_labels():
-    assert len(TIER_LABELS) == 5
+    assert len(TIER_LABELS) == 6
     for tier in (
         TIER_OFFICIAL,
         TIER_INDUSTRY_PRESS,
         TIER_SPOT_QUOTE,
         TIER_PROXY,
+        TIER_MARKET,
         TIER_UNAVAILABLE,
     ):
         assert tier in TIER_LABELS

@@ -16,6 +16,7 @@ TIER_OFFICIAL = "official"              # WSTS/SEMI 官方统计
 TIER_INDUSTRY_PRESS = "industry_press"  # TrendForce/集邦 产业新闻
 TIER_SPOT_QUOTE = "spot_quote"          # TrendForce 现货报价
 TIER_PROXY = "proxy"                    # 东财板块估值/财务等代理指标
+TIER_MARKET = "market"                  # 指数/个股行情（市场估值，不是产业价格）
 TIER_UNAVAILABLE = "unavailable"        # 数据不可得，显式标注
 
 TIER_RANK = {
@@ -23,7 +24,8 @@ TIER_RANK = {
     TIER_INDUSTRY_PRESS: 1,
     TIER_SPOT_QUOTE: 2,
     TIER_PROXY: 3,
-    TIER_UNAVAILABLE: 4,
+    TIER_MARKET: 4,
+    TIER_UNAVAILABLE: 5,
 }
 
 # ---- 传导链联动类型 ----
