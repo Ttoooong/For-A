@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}研究日报 · 半导体产业情报{% endblock %}
+
+{% block content %}
+{% if current_report %}
+<section class="panel">
+  <h2 class="panel-title">
+    半导体产业情报日报 {{ current_report.report_date }}
+    <span class="detail-code">生成于 {{ current_report.generated_at }}</span>
+  </h2>
+  <p class="panel-note">
+    <a href="/report">← 返回日报列表</a>
+  </p>
+  <article class="markdown">
+    {{ current_report.html | safe }}
+  </article>
+</section>
+{% else %}
+<section class="panel">
+  <h2 class="panel-title">研究日报</h2>
+  <p class="panel-note">
+    每份日报都会自己声明哪些数据拿不到 —— 一个不说明盲区的研究系统比没有系统更危险。
+  </p>
+  {% if reports %}
+  <div class="table-wrap">
+    <table class="grid">
+      <thead><tr><th>日期</th><th>生成时间</th><th></th></tr></thead>
+      <tbody>
+        {% for report in reports %}
+        <tr>
+          <td class="c-name"><a href="/report/{{ report.report_date }}">{{ report.report_date }}</a></td>
+          <td class="c-dim">{{ report.generated_at }}</td>
+          <td class="c-dim"><a href="/report/{{ report.report_date }}">查看 →</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">还没有生成过日报。运行 <code>for-a semi report</code> 生成一份。</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

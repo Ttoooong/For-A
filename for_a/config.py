@@ -111,6 +111,58 @@ class StorageConfig:
 
 
 @dataclass
+class SemiHostsConfig:
+    """产业数据源主机候选列表。
+
+    同一接口可能有多个可用主机（例如 ``push2test`` 与 ``push2`` 结构一致），
+    采集时依次尝试、首个成功即用。放在配置里而不是代码里，是因为不同网络
+    环境可用的主机不同（沙箱里 ``push2.eastmoney.com`` 被拦而 ``push2test`` 可用）。
+    """
+
+    push2: List[str] = field(
+        default_factory=lambda: ["push2test.eastmoney.com", "push2.eastmoney.com"]
+    )
+    datacenter: List[str] = field(
+        default_factory=lambda: ["datacenter-web.eastmoney.com"]
+    )
+    trendforce: List[str] = field(default_factory=lambda: ["www.trendforce.com"])
+    wsts: List[str] = field(default_factory=lambda: ["www.wsts.org"])
+    ths: List[str] = field(
+        default_factory=lambda: ["q.10jqka.com.cn", "d.10jqka.com.cn"]
+    )
+    stats_gov: List[str] = field(default_factory=lambda: ["www.stats.gov.cn"])
+
+
+@dataclass
+class SemiRuleConfig:
+    """产业级告警规则阈值。"""
+
+    enabled: bool = True
+    price_trend_streak: int = 3
+    price_trend_threshold_pct: float = 2.0
+    price_spike_threshold_pct: float = 8.0
+    valuation_percentile: float = 90.0
+    capital_outflow_yi: float = -50.0
+    source_failure_count: int = 3
+    level: str = "warning"
+
+
+@dataclass
+class SemiConfig:
+    """半导体产业情报模块配置。"""
+
+    enabled: bool = True
+    hosts: SemiHostsConfig = field(default_factory=SemiHostsConfig)
+    rules: SemiRuleConfig = field(default_factory=SemiRuleConfig)
+    codes: List[str] = field(default_factory=list)
+    refresh_interval_seconds: int = 3600
+    store_prices: bool = True
+    capture_dir: str = ""
+    web_host: str = "127.0.0.1"
+    web_port: int = 8848
+
+
+@dataclass
 class Config:
     watchlist: List[str] = field(default_factory=list)
     sources: SourcesConfig = field(default_factory=SourcesConfig)
@@ -118,6 +170,7 @@ class Config:
     poll: PollConfig = field(default_factory=PollConfig)
     alerts: List[AlertChannelConfig] = field(default_factory=lambda: [AlertChannelConfig()])
     storage: StorageConfig = field(default_factory=StorageConfig)
+    semi: SemiConfig = field(default_factory=SemiConfig)
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "Config":
@@ -126,6 +179,9 @@ class Config:
         rules = data.get("rules") or {}
         poll = data.get("poll") or {}
         storage = data.get("storage") or {}
+        semi = data.get("semi") or {}
+        semi_hosts = semi.get("hosts") or {}
+        semi_rules = semi.get("rules") or {}
 
         alert_channels: List[AlertChannelConfig] = []
         for item in data.get("alerts") or []:
@@ -201,6 +257,29 @@ class Config:
             ),
             alerts=alert_channels,
             storage=StorageConfig(path=storage.get("path", "for_a.db")),
+            semi=SemiConfig(
+                enabled=bool(semi.get("enabled", True)),
+                hosts=SemiHostsConfig(
+                    **{
+                        k: v
+                        for k, v in semi_hosts.items()
+                        if k in SemiHostsConfig.__dataclass_fields__
+                    }
+                ),
+                rules=SemiRuleConfig(
+                    **{
+                        k: v
+                        for k, v in semi_rules.items()
+                        if k in SemiRuleConfig.__dataclass_fields__
+                    }
+                ),
+                codes=[str(item) for item in (semi.get("codes") or [])],
+                refresh_interval_seconds=int(semi.get("refresh_interval_seconds", 3600)),
+                store_prices=bool(semi.get("store_prices", True)),
+                capture_dir=str(semi.get("capture_dir", "")),
+                web_host=str(semi.get("web_host", "127.0.0.1")),
+                web_port=int(semi.get("web_port", 8848)),
+            ),
         )
 
     def resolve_webhook(self, hook: WebhookConfig) -> tuple[str, str]:

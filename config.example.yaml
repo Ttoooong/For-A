@@ -78,3 +78,50 @@ alerts:
 
 storage:
   path: for_a.db
+
+# 半导体产业情报模块
+semi:
+  enabled: true
+  # 关注股票。留空则自动取公司档案里的全部 A 股标的
+  codes: []
+  # 采集间隔（秒）
+  refresh_interval_seconds: 3600
+  # 是否累积现货价历史（TrendForce 历史在付费墙内，只能自己攒）
+  store_prices: true
+  # 原始报文留存目录，留空则不留存
+  capture_dir: ""
+  # Web 看板监听地址与端口
+  web_host: 127.0.0.1
+  web_port: 8848
+  hosts:
+    # 同一接口的主机候选，按顺序尝试，第一个可用即用。
+    # push2.eastmoney.com 在部分网络环境不可达，push2test 结构一致。
+    push2:
+      - push2test.eastmoney.com
+      - push2.eastmoney.com
+    datacenter:
+      - datacenter-web.eastmoney.com
+    trendforce:
+      - www.trendforce.com
+    wsts:
+      - www.wsts.org
+    ths:
+      - q.10jqka.com.cn
+      - d.10jqka.com.cn
+    stats_gov:
+      - www.stats.gov.cn
+  rules:
+    enabled: true
+    # 现货价连续同向变动多少期算趋势
+    price_trend_streak: 3
+    # 累计涨跌幅超过该值才告警（%）
+    price_trend_threshold_pct: 2.0
+    # 单期涨跌超过该值算异动（%）
+    price_spike_threshold_pct: 8.0
+    # 板块估值处于自身历史分位超过该值算极端（%）
+    valuation_percentile: 90.0
+    # 板块单日资金净流出低于该值告警（亿元）
+    capital_outflow_yi: -50.0
+    # 数据源连续失败多少次告警
+    source_failure_count: 3
+    level: warning

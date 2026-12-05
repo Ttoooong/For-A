@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}半导体产业情报看板{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-main">
+    <div class="brand">
+      <span class="brand-mark">for-a</span>
+      <span class="brand-title">半导体产业情报看板</span>
+    </div>
+    <nav class="nav" aria-label="主导航">
+      {% for item in nav_items %}
+      <a class="nav-link{% if active == item.key %} is-active{% endif %}" href="{{ item.href }}">{{ item.label }}</a>
+      {% endfor %}
+    </nav>
+    <div class="topbar-actions">
+      <button class="btn" type="button" id="refresh-btn" title="触发一轮采集">刷新数据</button>
+      <span class="refresh-hint" id="refresh-hint"></span>
+    </div>
+  </div>
+</header>
+
+<section class="healthbar" aria-label="数据源健康">
+  <div class="healthbar-inner">
+    <span class="healthbar-title">数据源</span>
+    {% if sources %}
+      {% for src in sources %}
+      <span class="health-item health-{{ src.state }}" title="最近成功 {{ src.last_ok_at or '从未成功' }}｜连续失败 {{ src.consecutive_failures }} 次｜产出 {{ src.obs_count }} 条{% if src.last_error %}｜错误：{{ src.last_error }}{% endif %}">
+        <span class="health-dot"></span>
+        <span class="health-name">{{ src.source_name }}</span>
+        {% if src.consecutive_failures %}
+        <span class="health-fail">×{{ src.consecutive_failures }}</span>
+        {% endif %}
+      </span>
+      {% endfor %}
+    {% else %}
+      <span class="health-item health-empty">尚未采集，源状态未知</span>
+    {% endif %}
+    <span class="healthbar-spacer"></span>
+    <span class="health-summary">
+      指标覆盖 {{ overview.indicator_covered }}/{{ overview.indicator_total }}｜
+      不可得 {{ overview.indicator_unavailable }}｜
+      序列不足 {{ overview.indicator_thin }}｜
+      价格条目 {{ overview.price_items }}｜
+      公司 {{ overview.company_count }}
+    </span>
+  </div>
+</section>
+
+<section class="legend" aria-label="数据质量图例">
+  <span class="legend-title">数据质量</span>
+  <span class="tier tier-official">官方</span>
+  <span class="tier tier-industry_press">行业媒体</span>
+  <span class="tier tier-spot_quote">现货报价</span>
+  <span class="tier tier-proxy">代理推导</span>
+  <span class="tier tier-unavailable">不可得</span>
+  <span class="legend-sep"></span>
+  <span class="legend-note">序列不足 3 期标注「数据积累中」，仅供趋势参考</span>
+  <span class="legend-note">虚线框为预测值，与实际值分开展示</span>
+  <span class="legend-note">「不可得」= 付费墙或源站不可访问，不做估算</span>
+</section>
+
+<main class="content">
+{% block content %}{% endblock %}
+</main>
+
+<footer class="footer">
+  <span>本看板仅作研究依据，不构成投资建议。价格、销量、收入分别独立追踪，不做自动归因；产业链传导关系为人工标注。</span>
+</footer>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}产品价格监控 · 半导体产业情报{% endblock %}
+
+{% block content %}
+<section class="panel">
+  <h2 class="panel-title">现货价格快照</h2>
+  <p class="panel-note">
+    TrendForce 历史价格在付费墙内，本表序列靠系统<b>每日采集自行累积</b>。
+    序列不足 3 期时标注「数据积累中」，此时的涨跌方向不构成趋势结论。
+  </p>
+  {% if prices %}
+  <div class="table-wrap">
+    <table class="grid">
+      <thead>
+        <tr>
+          <th>品种</th><th>类别</th><th>均价</th><th>高/低</th><th>涨跌</th>
+          <th>连续</th><th>序列长度</th><th>来源层级</th><th>报价时间</th><th>来源</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in prices %}
+        <tr class="{% if item.insufficient %}insufficient{% endif %}">
+          <td class="c-name">{{ item.item }}</td>
+          <td class="c-dim">{{ item.category }}</td>
+          <td class="c-num">{{ item.avg if item.avg is not none else "—" }}<span class="unit">{{ item.currency }}</span></td>
+          <td class="c-num">{{ item.high if item.high is not none else "—" }} / {{ item.low if item.low is not none else "—" }}</td>
+          <td class="c-num {% if item.change_pct is not none and item.change_pct > 0 %}up{% elif item.change_pct is not none and item.change_pct < 0 %}down{% endif %}">
+            {% if item.change_pct is not none %}{{ "%+.2f"|format(item.change_pct) }}%{% else %}—{% endif %}
+          </td>
+          <td class="c-dim">
+            {% if item.streak %}
+              {{ item.streak }} 期{{ "涨" if item.direction == "up" else "跌" }}
+            {% else %}—{% endif %}
+          </td>
+          <td class="c-dim">
+            {{ item.coverage_text }}
+            {% if item.insufficient %}<span class="flag-insufficient">数据积累中</span>{% endif %}
+          </td>
+          <td><span class="tier tier-{{ item.tier }}">{{ item.tier_label }}</span></td>
+          <td class="c-dim">{{ item.quote_time }}</td>
+          <td class="c-dim">
+            {% if item.source_url %}<a href="{{ item.source_url }}" rel="noreferrer noopener" target="_blank">查看来源</a>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">暂无价格快照。运行 <code>for-a semi refresh</code> 后此处会自动累积。</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2 class="panel-title">价格指标序列</h2>
+  <p class="panel-note">与上面的快照同源，按指标码组织。实际值与预测值分开，预测值用虚线框标注。</p>
+  {% if price_indicators %}
+  <div class="table-wrap">
+    <table class="grid">
+      <thead>
+        <tr><th>指标</th><th>最新值</th><th>期间</th><th>来源层级</th><th>序列</th><th>备注</th></tr>
+      </thead>
+      <tbody>
+        {% for item in price_indicators %}
+        <tr class="{% if item.tier == 'unavailable' %}row-unavailable{% endif %}{% if item.insufficient %}insufficient{% endif %}{% if not item.has_value %} no-data{% endif %}">
+          <td class="c-name">{{ item.name }}</td>
+          <td class="c-num">
+            {% if item.has_value %}{{ item.value }}<span class="unit">{{ item.unit }}</span>
+            {% elif item.tier == 'unavailable' %}<span class="tier tier-unavailable">不可得</span>
+            {% else %}<span class="muted">无数据</span>{% endif %}
+          </td>
+          <td class="c-dim">{{ item.period or "—" }}</td>
+          <td><span class="tier tier-{{ item.tier }}">{{ item.tier_label }}</span></td>
+          <td class="c-dim">
+            {% if item.tier == 'unavailable' %}<span class="muted">—</span>
+            {% else %}{{ item.coverage_text }}
+              {% if item.insufficient %}<span class="flag-insufficient">数据积累中</span>{% endif %}
+            {% endif %}
+          </td>
+          <td class="c-dim">{{ item.notes or "—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">暂无价格类指标。</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2 class="panel-title">价格变动 → 谁受益 / 谁受损</h2>
+  <p class="panel-note">
+    这是本系统最有价值的一张表：把「什么变了」和「谁受益谁受损」连起来。
+    敏感度为<b>人工标注</b>的传导强度评级，不是计算结果。
+  </p>
+  {% if linkage_indicators %}
+  <div class="toolbar">
+    <label class="toolbar-label" for="linkage-indicator">指标</label>
+    <select id="linkage-indicator" class="select" data-linkage-select>
+      {% for item in linkage_indicators %}
+      <option value="{{ item.code }}"{% if loop.first %} selected{% endif %}>{{ item.name }}（{{ item.code }}）</option>
+      {% endfor %}
+    </select>
+    <input type="search" id="linkage-filter" class="input" placeholder="过滤公司 / 逻辑" data-linkage-filter>
+    <span class="toolbar-note" data-linkage-count></span>
+  </div>
+  <div class="table-wrap">
+    <table class="grid" id="linkage-table" data-linkage-table>
+      <thead>
+        <tr>
+          <th>关系</th><th>公司</th><th>代码</th><th>市场</th>
+          <th>环节</th><th>敏感度</th><th>传导逻辑</th>
+        </tr>
+      </thead>
+      <tbody data-linkage-body>
+        <tr><td colspan="7" class="muted">加载中…</td></tr>
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">没有可用的价格指标（需要先采集到价格序列）。</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2 class="panel-title">本期不可得的价格数据</h2>
+  <p class="panel-note">这些是行业里最常被引用的价格，但免费渠道拿不到。列出来，是为了让你知道结论的边界在哪。</p>
+  {% if unavailable %}
+  <div class="table-wrap">
+    <table class="grid unavailable-table">
+      <thead><tr><th>指标</th><th>环节</th><th>应有来源</th><th>不可得原因</th></tr></thead>
+      <tbody>
+        {% for item in unavailable %}
+        <tr>
+          <td class="c-name"><span class="tier tier-unavailable">不可得</span> {{ item.name }}</td>
+          <td class="c-dim">{{ item.segment_name }}</td>
+          <td class="c-dim">
+            {% if item.source_url %}<a href="{{ item.source_url }}" rel="noreferrer noopener" target="_blank">{{ item.source_name }}</a>
+            {% else %}{{ item.source_name or "—" }}{% endif %}
+          </td>
+          <td class="c-dim">{{ item.notes or "—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">未标记不可得的价格指标。</p>
+  {% endif %}
+</section>
+{% endblock %}

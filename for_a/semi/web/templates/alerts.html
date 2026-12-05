@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}异常变化预警与日报 · 半导体产业情报{% endblock %}
+
+{% block content %}
+<section class="panel">
+  <h2 class="panel-title">近期告警</h2>
+  <p class="panel-note">
+    告警由产业规则在当前数据上实时评估得出：价格连续同向、价格单期异动、
+    板块估值极端分位、盈利恶化、资金大幅流出、数据源连续失败。
+    <b>阈值只是「值得看一眼」的门槛，不是买卖信号。</b>
+  </p>
+  {% if alerts %}
+  <div class="table-wrap">
+    <table class="grid">
+      <thead>
+        <tr><th>级别</th><th>规则</th><th>对象</th><th>说明</th><th>时间</th><th>状态</th></tr>
+      </thead>
+      <tbody>
+        {% for item in alerts %}
+        <tr class="level-{{ item.level }}{% if not item.active %} is-muted{% endif %}">
+          <td><span class="level level-{{ item.level }}">{{ item.level }}</span></td>
+          <td class="c-dim">{{ item.rule }}</td>
+          <td class="c-name">{{ item.name or item.code }}</td>
+          <td class="c-msg">{{ item.message or "—" }}</td>
+          <td class="c-dim">{{ (item.quote_time or item.first_seen) or "—" }}</td>
+          <td class="c-dim">
+            {% if item.active %}<span class="badge badge-live">当前命中</span>
+            {% else %}<span class="badge badge-past">历史命中</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">当前没有命中的异常。数据不足时规则不会下结论 —— 这本身也是一种结论。</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2 class="panel-title">采集批次</h2>
+  <p class="panel-note">每一轮采集的记录。数据源失败不影响其它源，但会在这里留下痕迹。</p>
+  {% if runs %}
+  <div class="table-wrap">
+    <table class="grid">
+      <thead><tr><th>批次</th><th>开始</th><th>结束</th><th>状态</th></tr></thead>
+      <tbody>
+        {% for run in runs %}
+        <tr>
+          <td class="c-dim">{{ run.run_id }}</td>
+          <td class="c-dim">{{ run.started_at }}</td>
+          <td class="c-dim">{{ run.finished_at or "—" }}</td>
+          <td class="c-dim">{{ run.status }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">还没有采集批次记录。</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2 class="panel-title">研究日报</h2>
+  <p class="panel-note">日报由 <code>for-a semi report</code> 生成，每份都会自己声明哪些数据拿不到。</p>
+  {% if reports %}
+  <div class="table-wrap">
+    <table class="grid">
+      <thead><tr><th>日期</th><th>生成时间</th><th></th></tr></thead>
+      <tbody>
+        {% for report in reports %}
+        <tr>
+          <td class="c-name"><a href="/report/{{ report.report_date }}">{{ report.report_date }}</a></td>
+          <td class="c-dim">{{ report.generated_at }}</td>
+          <td class="c-dim"><a href="/report/{{ report.report_date }}">查看 →</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">还没有生成过日报。运行 <code>for-a semi report</code> 生成一份。</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2 class="panel-title">本期不可得的指标</h2>
+  <p class="panel-note">告警同样受此限制：这些指标没数据，就不会有基于它们的告警。</p>
+  {% if unavailable %}
+  <div class="table-wrap">
+    <table class="grid unavailable-table">
+      <thead><tr><th>指标</th><th>环节</th><th>应有来源</th><th>不可得原因</th></tr></thead>
+      <tbody>
+        {% for item in unavailable %}
+        <tr>
+          <td class="c-name"><span class="tier tier-unavailable">不可得</span> {{ item.name }}</td>
+          <td class="c-dim">{{ item.segment_name }}</td>
+          <td class="c-dim">
+            {% if item.source_url %}<a href="{{ item.source_url }}" rel="noreferrer noopener" target="_blank">{{ item.source_name }}</a>
+            {% else %}{{ item.source_name or "—" }}{% endif %}
+          </td>
+          <td class="c-dim">{{ item.notes or "—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">未标记不可得的指标。</p>
+  {% endif %}
+</section>
+{% endblock %}

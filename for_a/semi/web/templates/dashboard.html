@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+{% block title %}市场趋势看板 · 半导体产业情报{% endblock %}
+
+{% block content %}
+<section class="panel">
+  <h2 class="panel-title">跨环节景气指标</h2>
+  <p class="panel-note">按环节汇总。每个数字都带来源层级与序列长度 —— 序列短不代表趋势成立。</p>
+  {% if cross_segment %}
+  <div class="table-wrap">
+    <table class="grid">
+      <thead>
+        <tr>
+          <th>指标</th><th>环节</th><th>最新值</th><th>期间</th>
+          <th>来源层级</th><th>序列</th><th>来源</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in cross_segment %}
+        <tr class="{% if item.insufficient %}insufficient{% endif %}{% if not item.has_value %} no-data{% endif %}">
+          <td class="c-name">
+            {{ item.name }}
+            {% if item.notes %}<span class="hint" title="{{ item.notes }}">ⓘ</span>{% endif %}
+          </td>
+          <td class="c-dim">{{ item.segment_name }}</td>
+          <td class="c-num">
+            {% if item.has_value %}{{ item.value }}{% if item.unit %}<span class="unit">{{ item.unit }}</span>{% endif %}
+            {% else %}<span class="muted">无数据</span>{% endif %}
+          </td>
+          <td class="c-dim">{{ item.period or "—" }}</td>
+          <td><span class="tier tier-{{ item.tier }}">{{ item.tier_label }}</span></td>
+          <td class="c-dim">
+            {% if item.tier == 'unavailable' %}<span class="muted">—</span>
+            {% else %}
+              {{ item.coverage_text }}
+              {% if item.insufficient %}<span class="flag-insufficient">数据积累中</span>{% endif %}
+            {% endif %}
+          </td>
+          <td class="c-dim">
+            {% if item.source_url %}<a href="{{ item.source_url }}" rel="noreferrer noopener" target="_blank">{{ item.source_name }}</a>
+            {% else %}{{ item.source_name or "—" }}{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">暂无观测数据，请先运行 <code>for-a semi refresh</code>。</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2 class="panel-title">预测值（不与实际值混列）</h2>
+  <p class="panel-note">
+    下面这些是<b>预测</b>，不是已实现的事实。WSTS 每半年发布一次预测值，
+    把它和已实现收入放在一起看会得出错误结论，所以这里单独成块、用虚线框标注。
+  </p>
+  {% if forecasts %}
+  <div class="table-wrap">
+    <table class="grid">
+      <thead><tr><th>指标</th><th>环节</th><th>预测值</th><th>预测期间</th><th>来源层级</th><th>说明</th></tr></thead>
+      <tbody>
+        {% for item in forecasts %}
+        <tr class="forecast">
+          <td class="c-name">{{ item.name }}<span class="forecast-badge">预测</span></td>
+          <td class="c-dim">{{ item.segment_name }}</td>
+          <td class="c-num">
+            {% for point in item.points %}
+              {{ point.value if point.value is not none else "—" }}{% if item.unit %}<span class="unit">{{ item.unit }}</span>{% endif %}<br>
+            {% endfor %}
+          </td>
+          <td class="c-dim">
+            {% for point in item.points %}{{ point.period }}{% if not loop.last %}<br>{% endif %}{% endfor %}
+          </td>
+          <td><span class="tier tier-{{ item.tier }}">{{ item.tier_label }}</span></td>
+          <td class="c-dim">
+            {% if item.source_url %}<a href="{{ item.source_url }}" rel="noreferrer noopener" target="_blank">{{ item.source_name }}</a>
+            {% else %}{{ item.source_name or "—" }}{% endif %}
+            {% if item.notes %}<div class="sub-code">{{ item.notes }}</div>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">暂无预测值。WSTS 预测每半年更新一次。</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2 class="panel-title">板块估值与盈利</h2>
+  <p class="panel-note">A 股半导体板块口径的代理指标，不能代表全球半导体景气。</p>
+  {% if sector_rows %}
+  <div class="card-grid">
+    {% for item in sector_rows %}
+    <div class="stat-card{% if item.insufficient %}insufficient{% endif %}{% if not item.has_value %} no-data{% endif %}">
+      <div class="stat-name">{{ item.name }}</div>
+      <div class="stat-value">
+        {% if item.has_value %}{{ item.value }}{% else %}<span class="muted">无数据</span>{% endif %}
+        {% if item.unit %}<span class="unit">{{ item.unit }}</span>{% endif %}
+      </div>
+      <div class="stat-meta">
+        <span class="tier tier-{{ item.tier }}">{{ item.tier_label }}</span>
+        <span class="stat-period">{{ item.period or "—" }}</span>
+      </div>
+      <div class="stat-meta">
+        <span class="stat-coverage{% if item.insufficient %} insufficient-text{% endif %}">{{ item.coverage_text }}</span>
+        {% if item.insufficient %}<span class="flag-insufficient">数据积累中</span>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">暂无板块指标。</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2 class="panel-title">官方宏观基准</h2>
+  <p class="panel-note">官方统计与协会口径，可信度最高，但频率低、滞后长。</p>
+  {% if official_rows %}
+  <div class="table-wrap">
+    <table class="grid">
+      <thead>
+        <tr><th>指标</th><th>最新值</th><th>期间</th><th>来源层级</th><th>序列</th><th>来源</th></tr>
+      </thead>
+      <tbody>
+        {% for item in official_rows %}
+        <tr class="{% if item.insufficient %}insufficient{% endif %}{% if not item.has_value %} no-data{% endif %}">
+          <td class="c-name">{{ item.name }}</td>
+          <td class="c-num">
+            {% if item.has_value %}{{ item.value }}{% if item.unit %}<span class="unit">{{ item.unit }}</span>{% endif %}
+            {% else %}<span class="muted">无数据</span>{% endif %}
+          </td>
+          <td class="c-dim">{{ item.period or "—" }}</td>
+          <td><span class="tier tier-{{ item.tier }}">{{ item.tier_label }}</span></td>
+          <td class="c-dim">
+            {{ item.coverage_text }}
+            {% if item.insufficient %}<span class="flag-insufficient">数据积累中</span>{% endif %}
+          </td>
+          <td class="c-dim">
+            {% if item.source_url %}<a href="{{ item.source_url }}" rel="noreferrer noopener" target="_blank">{{ item.source_name }}</a>
+            {% else %}{{ item.source_name or "—" }}{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">暂无官方口径数据。</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2 class="panel-title">环节覆盖度</h2>
+  <p class="panel-note">每个环节有多少指标真的有值。「无值」不代表行业没动静，只代表本系统没拿到。</p>
+  <div class="chain-grid">
+    {% for node in board_metrics %}
+    <div class="chain-cell">
+      <div class="chain-cell-name">{{ node.name }}</div>
+      <div class="chain-cell-bar">
+        <span class="bar-fill{% if node.coverage_ratio < 1 %} bar-partial{% endif %}" style="width: {{ (node.coverage_ratio * 100)|round|int }}%"></span>
+      </div>
+      <div class="chain-cell-meta">{{ node.covered_count }}/{{ node.indicator_count }} 有值</div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="panel">
+  <h2 class="panel-title">本期不可得的指标</h2>
+  <p class="panel-note">以下数据在付费墙内或源站对程序不可访问。本系统不估算、不填充，直接列出来以免误读为「数据完整」。</p>
+  {% if unavailable %}
+  <div class="table-wrap">
+    <table class="grid unavailable-table">
+      <thead><tr><th>指标</th><th>环节</th><th>应有来源</th><th>不可得原因</th></tr></thead>
+      <tbody>
+        {% for item in unavailable %}
+        <tr>
+          <td class="c-name"><span class="tier tier-unavailable">不可得</span> {{ item.name }}</td>
+          <td class="c-dim">{{ item.segment_name }}</td>
+          <td class="c-dim">
+            {% if item.source_url %}<a href="{{ item.source_url }}" rel="noreferrer noopener" target="_blank">{{ item.source_name }}</a>
+            {% else %}{{ item.source_name or "—" }}{% endif %}
+          </td>
+          <td class="c-dim">{{ item.notes or "—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">未标记不可得的指标。</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2 class="panel-title">产业新闻</h2>
+  {% if news %}
+  <ul class="news-list">
+    {% for item in news %}
+    <li class="news-item">
+      <span class="news-time">{{ item.published_at[:16] }}</span>
+      <span class="tier tier-{{ item.tier }}">{{ item.tier_label }}</span>
+      {% if item.url %}<a class="news-title" href="{{ item.url }}" rel="noreferrer noopener" target="_blank">{{ item.title }}</a>
+      {% else %}<span class="news-title">{{ item.title }}</span>{% endif %}
+      <span class="news-source">{{ item.source_name }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">暂无新闻。</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}产业链映射与公司档案 · 半导体产业情报{% endblock %}
+
+{% macro render_tree(nodes, depth) %}
+<ul class="tree tree-depth-{{ depth }}">
+  {% for node in nodes %}
+  <li class="tree-node">
+    <a class="tree-link{% if selected and selected.code == node.code %} is-selected{% endif %}" href="/chain?segment={{ node.code }}">
+      <span class="tree-name">{{ node.name }}</span>
+      <span class="tree-code">{{ node.code }}</span>
+    </a>
+    {% if node.children %}
+    {{ render_tree(node.children, depth + 1) }}
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+
+{% block content %}
+<section class="panel">
+  <h2 class="panel-title">产业链环节</h2>
+  <p class="panel-note">点击环节查看该环节的指标与公司。</p>
+  <div class="chain-layout">
+    <div class="chain-tree">
+      {{ render_tree(tree, 0) }}
+    </div>
+    <div class="chain-detail">
+      {% if selected %}
+      <h3 class="detail-title">{{ selected.name }}<span class="detail-code">{{ selected.code }}</span></h3>
+      {% if selected.description %}<p class="panel-note">{{ selected.description }}</p>{% endif %}
+
+      <h4 class="detail-sub">指标（{{ segment_indicators|length }}）</h4>
+      {% if segment_indicators %}
+      <div class="table-wrap">
+        <table class="grid">
+          <thead><tr><th>指标</th><th>最新值</th><th>期间</th><th>来源层级</th><th>序列</th></tr></thead>
+          <tbody>
+            {% for item in segment_indicators %}
+            <tr class="{% if item.tier == 'unavailable' %}row-unavailable{% endif %}{% if item.insufficient %}insufficient{% endif %}{% if not item.has_value %} no-data{% endif %}">
+              <td class="c-name">
+                {{ item.name }}
+                {% if item.notes %}<span class="hint" title="{{ item.notes }}">ⓘ</span>{% endif %}
+              </td>
+              <td class="c-num">
+                {% if item.has_value %}{{ item.value }}{% if item.unit %}<span class="unit">{{ item.unit }}</span>{% endif %}
+                {% elif item.tier == 'unavailable' %}<span class="tier tier-unavailable">不可得</span>
+                {% else %}<span class="muted">无数据</span>{% endif %}
+              </td>
+              <td class="c-dim">{{ item.period or "—" }}</td>
+              <td><span class="tier tier-{{ item.tier }}">{{ item.tier_label }}</span></td>
+              <td class="c-dim">
+                {% if item.tier == 'unavailable' %}<span class="muted">—</span>
+                {% else %}{{ item.coverage_text }}
+                  {% if item.insufficient %}<span class="flag-insufficient">数据积累中</span>{% endif %}
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="empty">该环节暂无指标定义。</p>
+      {% endif %}
+
+      <h4 class="detail-sub">公司（{{ segment_companies|length }}）</h4>
+      {% if segment_companies %}
+      <div class="table-wrap">
+        <table class="grid">
+          <thead><tr><th>公司</th><th>代码</th><th>市场</th><th>角色</th><th>主要产品</th><th>映射数</th></tr></thead>
+          <tbody>
+            {% for company in segment_companies %}
+            <tr>
+              <td class="c-name"><a href="/company/{{ company.code }}">{{ company.name }}</a></td>
+              <td class="c-dim">{{ company.code }}</td>
+              <td class="c-dim">{{ company.market }}</td>
+              <td class="c-dim">{{ company.chain_role or "—" }}</td>
+              <td class="c-dim">{{ company.products or "—" }}</td>
+              <td class="c-num">{{ company.link_count }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="empty">该环节暂无公司档案。</p>
+      {% endif %}
+      {% else %}
+      <p class="empty">从左侧选择一个环节查看详情。</p>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="panel">
+  <h2 class="panel-title">全部公司（{{ all_companies|length }}）</h2>
+  <p class="panel-note">产业链上的公司档案。点公司名进入详情页。</p>
+  <div class="table-wrap">
+    <table class="grid">
+      <thead>
+        <tr><th>公司</th><th>代码</th><th>市场</th><th>环节</th><th>角色</th><th>主要产品</th><th>竞争对手</th><th>映射</th></tr>
+      </thead>
+      <tbody>
+        {% for company in all_companies %}
+        <tr>
+          <td class="c-name"><a href="/company/{{ company.code }}">{{ company.name }}</a></td>
+          <td class="c-dim">{{ company.code }}</td>
+          <td class="c-dim">{{ company.market }}</td>
+          <td class="c-dim">{{ company.segment_name }}</td>
+          <td class="c-dim">{{ company.chain_role or "—" }}</td>
+          <td class="c-dim">{{ company.products or "—" }}</td>
+          <td class="c-dim">{{ company.competitors or "—" }}</td>
+          <td class="c-num">{{ company.link_count }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel">
+  <h2 class="panel-title">本期不可得的指标</h2>
+  <p class="panel-note">显式列出，避免把「没数据」误读成「数据完整」。</p>
+  {% if unavailable %}
+  <div class="table-wrap">
+    <table class="grid unavailable-table">
+      <thead><tr><th>指标</th><th>环节</th><th>应有来源</th><th>不可得原因</th></tr></thead>
+      <tbody>
+        {% for item in unavailable %}
+        <tr>
+          <td class="c-name"><span class="tier tier-unavailable">不可得</span> {{ item.name }}</td>
+          <td class="c-dim">{{ item.segment_name }}</td>
+          <td class="c-dim">
+            {% if item.source_url %}<a href="{{ item.source_url }}" rel="noreferrer noopener" target="_blank">{{ item.source_name }}</a>
+            {% else %}{{ item.source_name or "—" }}{% endif %}
+          </td>
+          <td class="c-dim">{{ item.notes or "—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">未标记不可得的指标。</p>
+  {% endif %}
+</section>
+{% endblock %}

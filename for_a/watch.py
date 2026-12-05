@@ -172,6 +172,27 @@ class Watcher:
             return f"volume_surge:{alert.code}:{bucket}"
         if alert.rule == "divergence":
             return f"divergence:{alert.code}:{round(float(alert.payload.get('divergence', 0)), 3)}"
+        # 产业级告警：指标码/板块码放在 code 字段，去重键带上关键判定要素，
+        # 避免同一个指标在不同取值上反复触发。
+        if alert.rule == "semi_price_trend":
+            return (
+                f"semi_price_trend:{alert.code}:"
+                f"{alert.payload.get('indicator')}:{alert.payload.get('streak')}"
+            )
+        if alert.rule == "semi_price_spike":
+            return (
+                f"semi_price_spike:{alert.code}:"
+                f"{alert.payload.get('indicator')}:{alert.payload.get('period')}"
+            )
+        if alert.rule == "semi_valuation_extreme":
+            return (
+                f"semi_valuation_extreme:{alert.code}:"
+                f"{alert.payload.get('percentile_side')}"
+            )
+        if alert.rule in ("semi_profit_deterioration", "semi_capital_outflow"):
+            return f"{alert.rule}:{alert.code}:{alert.payload.get('period')}"
+        if alert.rule == "semi_source_failure":
+            return f"semi_source_failure:{alert.code}:{alert.payload.get('source')}"
         return f"{alert.rule}:{alert.code}"
 
     # ---------- 常驻循环 ----------
