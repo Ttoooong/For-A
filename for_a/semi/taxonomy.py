@@ -1,7 +1,7 @@
 """半导体产业链种子数据。
 
 - SEGMENTS：34 个环节（设计/制造/封测/设备/材料/终端 6 大类）
-- INDICATORS：42 个指标（含 6 个 unavailable）
+- INDICATORS：42 个基础指标（含 6 个 unavailable）+ 34 个环节新闻热度指标
 - COMPANIES：34 家公司（A 股 + 台股 + 美股）
 - COMPANY_INDICATORS：~60 条传导映射
 """
@@ -17,6 +17,7 @@ from .models import (
     LINKAGE_EXPOSURE,
     PERIOD_ACTUAL,
     PERIOD_FORECAST,
+    TIER_INDUSTRY_PRESS,
     TIER_OFFICIAL,
     TIER_PROXY,
     TIER_SPOT_QUOTE,
@@ -118,6 +119,18 @@ INDICATORS: Dict[str, dict] = {
     "company_receivable": {"name": "公司应收账款", "unit": "亿", "tier": TIER_PROXY, "segment_code": None, "source": "东方财富", "description": "公司应收账款余额"},
     "company_rnd_ratio": {"name": "公司研发费用率", "unit": "%", "tier": TIER_PROXY, "segment_code": None, "source": "东方财富", "description": "公司研发费用占营收比"},
 }
+
+# 环节新闻热度指标（tier=industry_press）：由 TrendForce 新闻源按标题关键词统计，
+# 指标代码形如 news_heat_<segment>，与 sources/trendforce_news.py 的产出保持一致。
+for _seg_code, _seg_info in SEGMENTS.items():
+    INDICATORS[f"news_heat_{_seg_code}"] = {
+        "name": f"{_seg_info['name']}新闻热度",
+        "unit": "条",
+        "tier": TIER_INDUSTRY_PRESS,
+        "segment_code": _seg_code,
+        "source": "TrendForce",
+        "description": f"{_seg_info['name']} 环节新闻提及热度（按标题关键词统计）",
+    }
 
 # ---- 公司 ----
 

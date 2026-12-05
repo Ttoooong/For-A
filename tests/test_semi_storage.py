@@ -14,6 +14,10 @@ from for_a.semi.models import (
 )
 from for_a.semi.seed import seed
 from for_a.semi.storage import SemiStorage
+from for_a.semi.taxonomy import SEGMENTS
+
+# 42 个基础指标 + 每个环节一个新闻热度指标
+_EXPECTED_INDICATORS = 42 + len(SEGMENTS)
 
 
 # ---- 辅助函数 ----
@@ -55,7 +59,7 @@ def test_seed_populates():
     count = seed(storage)
     assert count > 0
     assert len(storage.segments()) == 34
-    assert len(storage.indicators()) == 42
+    assert len(storage.indicators()) == _EXPECTED_INDICATORS
     assert len(storage.companies()) >= 30
     links = storage.company_links("688981")
     assert len(links) >= 2
@@ -98,7 +102,7 @@ def test_indicators_and_indicator():
     seed(storage)
     indicators = storage.indicators()
     assert isinstance(indicators, list)
-    assert len(indicators) == 42
+    assert len(indicators) == _EXPECTED_INDICATORS
 
     obs = storage.indicator("wsts_global_sales")
     assert obs is not None
@@ -156,7 +160,7 @@ def test_observation_coverage():
     ])
     coverage = storage.observation_coverage()
     assert isinstance(coverage, list)
-    assert len(coverage) == 42
+    assert len(coverage) == _EXPECTED_INDICATORS
     cov_map = {c["code"]: c for c in coverage}
     assert cov_map["wsts_global_sales"]["count"] == 2
     assert cov_map["wsts_global_sales"]["latest_period"] == "2024-02"

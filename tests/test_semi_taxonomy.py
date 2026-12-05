@@ -56,7 +56,8 @@ def test_segment_names_nonempty():
 # ---- INDICATORS ----
 
 def test_indicators_count():
-    assert len(INDICATORS) == 42
+    # 42 个基础指标 + 每个环节一个新闻热度指标
+    assert len(INDICATORS) == 42 + len(SEGMENTS)
 
 
 def test_indicators_fields():
