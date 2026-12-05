@@ -175,6 +175,7 @@ code {
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .refresh-hint { font-size: 11px; color: var(--fg-faint); }
+.auto-refresh-timer { font-size: 11px; color: var(--fg-faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ---------- 源健康条 ---------- */
 

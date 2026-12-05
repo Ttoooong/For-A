@@ -1,12 +1,24 @@
 /* for-a 半导体产业情报看板 —— 最小化的原生 JS。
  *
- * 页面内容全部由服务端渲染，脚本只做两件事：
- *   1. 顶部「刷新数据」按钮：调 /api/refresh 触发一轮采集；
- *   2. 价格页的传导映射表：切换指标 + 客户端过滤。
+ * 页面内容全部由服务端渲染，脚本只做三件事：
+ *   1. 每 60 秒自动刷新页面（倒计时显示在顶栏）；
+ *   2. 顶部「刷新数据」按钮：调 /api/refresh 触发一轮采集；
+ *   3. 价格页的传导映射表：切换指标 + 客户端过滤。
  */
 
 (function () {
   "use strict";
+
+  /* 判断当前页面层级，用于生成正确的相对链接。
+   * /price.html → depth=0，/company/xxx.html → depth=1。
+   */
+  function basePath() {
+    var p = window.location.pathname;
+    if (p.indexOf("/company/") >= 0 || p.indexOf("/report/") >= 0) {
+      return "../";
+    }
+    return "./";
+  }
 
   function postJSON(url) {
     return fetch(url, { method: "POST", headers: { Accept: "application/json" } })
@@ -15,6 +27,27 @@
           return { ok: resp.ok, body: body };
         });
       });
+  }
+
+  /* ---------- 自动刷新 ---------- */
+
+  var REFRESH_SECONDS = 60;
+  var countdown = REFRESH_SECONDS;
+
+  function initAutoRefresh() {
+    var el = document.getElementById("auto-refresh-countdown");
+    if (!el) {
+      return;
+    }
+    setInterval(function () {
+      countdown--;
+      if (countdown <= 0) {
+        el.textContent = "刷新中…";
+        window.location.reload();
+        return;
+      }
+      el.textContent = countdown + "s 后刷新";
+    }, 1000);
   }
 
   /* ---------- 刷新按钮 ---------- */
@@ -39,7 +72,9 @@
             hint.textContent = result.body.message || "启动失败";
             return;
           }
-          hint.textContent = "已启动 " + result.body.run_id;
+          hint.textContent = "已启动 " + (result.body.run_id || "刷新");
+          /* 刷新成功后重置倒计时 */
+          countdown = REFRESH_SECONDS;
         })
         .catch(function (err) {
           if (hint) {
@@ -108,7 +143,7 @@
             '">' +
             escapeHTML(row.linkage_label) +
             "</span></td>" +
-            '<td class="c-name"><a href="/company/' +
+            '<td class="c-name"><a href="' + basePath() + 'company/' +
             encodeURIComponent(row.company_code) +
             '">' +
             escapeHTML(row.company_name) +
@@ -179,6 +214,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", function () {
+    initAutoRefresh();
     initRefresh();
     initLinkage();
   });
