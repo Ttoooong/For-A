@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}异常预警 - 半导体产业情报看板{% endblock %}
+{% block content %}
+<h1 class="page-title">异常预警</h1>
+
+<section class="panel">
+  <h2 class="panel-title">数据源健康状态</h2>
+  {% if source_status %}
+  <table class="data-table">
+    <thead>
+      <tr><th>数据源</th><th>状态</th><th>详情</th><th>检查时间</th></tr>
+    </thead>
+    <tbody>
+      {% for s in source_status %}
+      <tr>
+        <td>{{ s.source }}</td>
+        <td><span class="status-badge {{ 'status-ok' if s.ok else 'status-fail' }}">{{ '正常' if s.ok else '异常' }}</span></td>
+        <td>{{ s.detail or '' }}</td>
+        <td>{{ s.checked_at or '' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty-hint">暂无数据源信息</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2 class="panel-title">最近采集批次</h2>
+  {% if runs %}
+  <table class="data-table">
+    <thead>
+      <tr><th>数据源</th><th>开始时间</th><th>结束时间</th><th>状态</th><th>详情</th></tr>
+    </thead>
+    <tbody>
+      {% for r in runs %}
+      <tr>
+        <td>{{ r.source }}</td>
+        <td>{{ r.started_at or '' }}</td>
+        <td>{{ r.ended_at or '—' }}</td>
+        <td>
+          {% if r.ok is none %}<span class="status-badge status-pending">运行中</span>
+          {% elif r.ok %}<span class="status-badge status-ok">成功</span>
+          {% else %}<span class="status-badge status-fail">失败</span>
+          {% endif %}
+        </td>
+        <td>{{ r.detail or '' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty-hint">暂无采集记录</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2 class="panel-title">数据不可得指标</h2>
+  {% if unavailable_indicators %}
+  <table class="data-table">
+    <thead>
+      <tr><th>代码</th><th>名称</th><th>来源</th><th>说明</th></tr>
+    </thead>
+    <tbody>
+      {% for ind in unavailable_indicators %}
+      <tr>
+        <td>{{ ind.code }}</td>
+        <td>{{ ind.name }}</td>
+        <td>{{ ind.source or '' }}</td>
+        <td>{{ ind.description or '' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty-hint">暂无不可得指标</p>
+  {% endif %}
+</section>
+{% endblock %}

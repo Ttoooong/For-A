@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}价格监控 - 半导体产业情报看板{% endblock %}
+{% block content %}
+<h1 class="page-title">价格监控</h1>
+
+<div class="grid-2col">
+  <section class="panel">
+    <h2 class="panel-title">品种列表</h2>
+    {% if varieties %}
+    <ul class="variety-list">
+      {% for v in varieties %}
+      <li>
+        <a href="/price?variety={{ v }}" class="{{ 'active' if v == variety else '' }}">{{ v }}</a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty-hint">暂无数据</p>
+    {% endif %}
+
+    <h2 class="panel-title">各品种最新价格</h2>
+    {% if latest_by_variety %}
+    <table class="data-table">
+      <thead>
+        <tr><th>品种</th><th>价格</th><th>单位</th><th>涨跌</th><th>时间</th></tr>
+      </thead>
+      <tbody>
+        {% for v, p in latest_by_variety.items() %}
+        <tr>
+          <td><a href="/price?variety={{ v }}">{{ v }}</a></td>
+          <td>{{ p.price if p.price is not none else '—' }}</td>
+          <td>{{ p.unit or '' }}</td>
+          <td>
+            {% if p.change_pct is not none %}
+              {% if p.change_pct > 0 %}<span class="trend-up">↑{{ p.change_pct }}%</span>
+              {% elif p.change_pct < 0 %}<span class="trend-down">↓{{ p.change_pct }}%</span>
+              {% else %}<span>{{ p.change_pct }}%</span>
+              {% endif %}
+            {% else %}—{% endif %}
+          </td>
+          <td>{{ p.quoted_at or '' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty-hint">暂无数据</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    {% if variety %}
+    <h2 class="panel-title">{{ variety }} - 价格序列</h2>
+    {% if price_series %}
+    <table class="data-table">
+      <thead>
+        <tr><th>日期</th><th>价格</th><th>单位</th><th>涨跌</th><th>趋势</th></tr>
+      </thead>
+      <tbody>
+        {% for p in price_series %}
+        <tr>
+          <td>{{ p.quoted_at or '' }}</td>
+          <td>{{ p.price if p.price is not none else '—' }}</td>
+          <td>{{ p.unit or '' }}</td>
+          <td>
+            {% if p.change_pct is not none %}
+              {% if p.change_pct > 0 %}<span class="trend-up">↑{{ p.change_pct }}%</span>
+              {% elif p.change_pct < 0 %}<span class="trend-down">↓{{ p.change_pct }}%</span>
+              {% else %}<span>{{ p.change_pct }}%</span>
+              {% endif %}
+            {% else %}—{% endif %}
+          </td>
+          <td>
+            {% if p.change_pct is not none %}
+              {% if p.change_pct > 0 %}↑
+              {% elif p.change_pct < 0 %}↓
+              {% else %}—
+              {% endif %}
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty-hint">该品种暂无价格数据</p>
+    {% endif %}
+    {% else %}
+    <h2 class="panel-title">价格序列</h2>
+    <p class="empty-hint">请从左侧选择品种查看价格序列</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

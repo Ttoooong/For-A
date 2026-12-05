@@ -172,6 +172,11 @@ class Watcher:
             return f"volume_surge:{alert.code}:{bucket}"
         if alert.rule == "divergence":
             return f"divergence:{alert.code}:{round(float(alert.payload.get('divergence', 0)), 3)}"
+        # 半导体规则去重
+        if alert.rule.startswith("semi_"):
+            variety = alert.payload.get("variety", "")
+            indicator = alert.payload.get("indicator", "")
+            return f"{alert.rule}:{variety}:{indicator}"
         return f"{alert.rule}:{alert.code}"
 
     # ---------- 常驻循环 ----------

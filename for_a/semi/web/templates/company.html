@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}{{ company.name if company else '公司详情' }} - 半导体产业情报看板{% endblock %}
+{% block content %}
+{% if company %}
+<h1 class="page-title">{{ company.name }}（{{ company.code }}）</h1>
+
+<div class="grid-2col">
+  <section class="panel">
+    <h2 class="panel-title">公司信息</h2>
+    <table class="info-table">
+      <tr><th>代码</th><td>{{ company.code }}</td></tr>
+      <tr><th>名称</th><td>{{ company.name }}</td></tr>
+      <tr><th>市场</th><td>{{ company.market or '' }}</td></tr>
+      <tr><th>所属环节</th><td>
+        {% if segments %}
+          {% for s in segments %}{{ s.name }}{% if not loop.last %}、{% endif %}{% endfor %}
+        {% else %}—{% endif %}
+      </td></tr>
+    </table>
+
+    <h2 class="panel-title">关联环节详情</h2>
+    {% if segments %}
+    <ul class="seg-list">
+      {% for s in segments %}
+      <li><a href="/chain?segment={{ s.code }}">{{ s.name }}</a> — {{ s.description or '' }}</li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty-hint">暂无环节信息</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h2 class="panel-title">指标联动映射</h2>
+    {% if company_links %}
+    <table class="data-table">
+      <thead>
+        <tr><th>指标</th><th>联动类型</th><th>敏感度</th><th>逻辑</th></tr>
+      </thead>
+      <tbody>
+        {% for lk in company_links %}
+        <tr>
+          <td>{{ lk.indicator_name or lk.indicator_code }}</td>
+          <td>{{ lk.linkage }}</td>
+          <td>{{ lk.sensitivity if lk.sensitivity is not none else '—' }}</td>
+          <td>{{ lk.rationale or '' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty-hint">暂无联动数据</p>
+    {% endif %}
+
+    <h2 class="panel-title">关联指标最新观测值</h2>
+    {% if observations %}
+    <table class="data-table">
+      <thead>
+        <tr><th>指标代码</th><th>周期</th><th>数值</th><th>单位</th><th>层级</th></tr>
+      </thead>
+      <tbody>
+        {% for obs in observations %}
+        <tr>
+          <td>{{ obs.indicator_code }}</td>
+          <td>{{ obs.period }}</td>
+          <td>{{ obs.value if obs.value is not none else '—' }}</td>
+          <td>{{ obs.unit or '' }}</td>
+          <td><span class="tier-badge tier-{{ obs.tier }}">{{ obs.tier }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty-hint">暂无观测数据</p>
+    {% endif %}
+  </section>
+</div>
+
+{% else %}
+<h1 class="page-title">公司详情</h1>
+<p class="empty-hint">未找到该公司</p>
+{% endif %}
+{% endblock %}

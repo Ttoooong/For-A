@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}市场趋势 - 半导体产业情报看板{% endblock %}
+{% block content %}
+<h1 class="page-title">市场趋势</h1>
+
+<div class="cards-row">
+  <div class="stat-card">
+    <span class="stat-value">{{ indicator_count }}</span>
+    <span class="stat-label">指标总数</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-value">{{ company_count }}</span>
+    <span class="stat-label">公司数</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-value">{{ segment_count }}</span>
+    <span class="stat-label">环节数</span>
+  </div>
+  <div class="stat-card stat-warn">
+    <span class="stat-value">{{ unavailable_count }}</span>
+    <span class="stat-label">数据不可得指标数</span>
+  </div>
+</div>
+
+<div class="grid-2col">
+  <section class="panel">
+    <h2 class="panel-title">最新观测值</h2>
+    {% if latest_observations %}
+    <table class="data-table">
+      <thead>
+        <tr><th>指标代码</th><th>指标名称</th><th>周期</th><th>数值</th><th>单位</th><th>层级</th></tr>
+      </thead>
+      <tbody>
+        {% for obs in latest_observations %}
+        <tr>
+          <td>{{ obs.indicator_code }}</td>
+          <td>{{ obs.indicator_name }}</td>
+          <td>{{ obs.period }}</td>
+          <td>{{ obs.value if obs.value is not none else '—' }}</td>
+          <td>{{ obs.unit or '' }}</td>
+          <td><span class="tier-badge tier-{{ obs.tier }}">{{ obs.tier }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty-hint">暂无数据</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h2 class="panel-title">最新产业新闻</h2>
+    {% if news %}
+    <ul class="news-list">
+      {% for n in news %}
+      <li class="news-item">
+        <a href="{{ n.url or '#' }}" class="news-title">{{ n.title }}</a>
+        <span class="news-meta">{{ n.source }} · {{ n.published_at }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty-hint">暂无数据</p>
+    {% endif %}
+
+    <h2 class="panel-title">数据源状态</h2>
+    {% if source_status %}
+    <div class="badges-row">
+      {% for s in source_status %}
+      <span class="status-badge {{ 'status-ok' if s.ok else 'status-fail' }}">{{ s.source }}</span>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty-hint">暂无数据源信息</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

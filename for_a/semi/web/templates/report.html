@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}产业日报 - 半导体产业情报看板{% endblock %}
+{% block content %}
+<h1 class="page-title">产业日报</h1>
+
+<div class="grid-2col">
+  <aside class="panel sidebar">
+    <h2 class="panel-title">日报列表</h2>
+    {% if reports %}
+    <ul class="report-list">
+      {% for r in reports %}
+      <li>
+        <a href="/report?date={{ r.date }}" class="{{ 'active' if report and r.date == report.date else '' }}">
+          {{ r.date }}
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty-hint">暂无日报</p>
+    {% endif %}
+  </aside>
+
+  <section class="panel">
+    {% if report %}
+    <h2 class="panel-title">{{ report.title }}</h2>
+    <p class="report-meta">{{ report.date }} · {{ report.created_at or '' }}</p>
+    <div class="report-body">
+      {{ report_html | safe }}
+    </div>
+    {% else %}
+    <h2 class="panel-title">日报内容</h2>
+    <p class="empty-hint">暂无日报</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,8 +1,16 @@
 requests>=2.31.0
 PyYAML>=6.0
 
+# 半导体模块 Web 看板
+fastapi>=0.100
+uvicorn[standard]>=0.20
+jinja2>=3.0
+
 # 可选：通达信协议层（tick 级分笔/盘口）
 # pip install pytdx
+
+# 可选：PDF 提取（WSTS 数据源）
+# pip install pypdf
 
 # 可选：开发测试
 # pip install pytest

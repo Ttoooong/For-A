@@ -21,6 +21,14 @@ from .sources import build_source
 from .sources.cninfo import CninfoSource
 from .watch import Watcher
 
+# 半导体模块（延迟导入，避免未安装 fastapi 时影响基础命令）
+def _semi_imports():
+    from .semi.storage import SemiStorage
+    from .semi.seed import seed
+    from .semi.collector import SemiCollector
+    from .semi.report import SemiReportBuilder
+    return SemiStorage, seed, SemiCollector, SemiReportBuilder
+
 
 def _setup_logging(verbose: bool) -> None:
     logging.basicConfig(
@@ -141,6 +149,63 @@ def cmd_watch(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_semi_refresh(args: argparse.Namespace) -> int:
+    """半导体数据采集。"""
+    SemiStorage, seed_fn, SemiCollector, _ = _semi_imports()
+    storage = SemiStorage(args.db)
+    seed_fn(storage)
+    client = HttpClient(timeout=args.timeout)
+    collector = SemiCollector(storage=storage, client=client)
+    summary = collector.collect_all()
+    print("半导体数据采集完成：")
+    for name, info in summary.items():
+        status = "✓" if info["ok"] else "✗"
+        print(f"  {status} {name}: obs={info['observations']} prices={info['prices']} news={info['news']}")
+    storage.close()
+    return 0
+
+
+def cmd_semi_chain(args: argparse.Namespace) -> int:
+    """查看产业链映射。"""
+    SemiStorage, seed_fn, _, _ = _semi_imports()
+    storage = SemiStorage(args.db)
+    seed_fn(storage)
+    tree = storage.segment_tree()
+    for cat in tree:
+        print(f"\n【{cat['name']}】")
+        for seg in cat["children"]:
+            print(f"  {seg['code']}: {seg['name']} — {seg.get('description', '')}")
+    storage.close()
+    return 0
+
+
+def cmd_semi_report(args: argparse.Namespace) -> int:
+    """生成半导体产业日报。"""
+    from datetime import datetime
+    SemiStorage, seed_fn, _, SemiReportBuilder = _semi_imports()
+    storage = SemiStorage(args.db)
+    seed_fn(storage)
+    builder = SemiReportBuilder(storage)
+    date = args.date or datetime.now().strftime("%Y-%m-%d")
+    report = builder.build(date=date)
+    storage.save_report(report)
+    print(report.markdown)
+    storage.close()
+    return 0
+
+
+def cmd_semi_serve(args: argparse.Namespace) -> int:
+    """启动 Web 看板。"""
+    import uvicorn
+    SemiStorage, seed_fn, _, _ = _semi_imports()
+    from .semi.web import create_semi_app
+    storage = SemiStorage(args.db, check_same_thread=False)
+    seed_fn(storage)
+    app = create_semi_app(storage)
+    uvicorn.run(app, host=args.host, port=args.port)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="for-a", description="A 股信息监控平台"
@@ -170,6 +235,30 @@ def build_parser() -> argparse.ArgumentParser:
     watch.add_argument("--codes", help="覆盖配置里的自选股列表")
     watch.add_argument("--interval", type=int, help="覆盖轮询间隔（秒）")
     watch.set_defaults(func=cmd_watch)
+
+    # ---- 半导体模块 ----
+    semi = sub.add_parser("semi", help="半导体产业情报")
+    semi_sub = semi.add_subparsers(dest="semi_command", required=True)
+
+    semi_refresh = semi_sub.add_parser("refresh", help="采集半导体数据")
+    semi_refresh.add_argument("--db", default="for_a.db", help="数据库路径")
+    semi_refresh.add_argument("--timeout", type=float, default=15.0)
+    semi_refresh.set_defaults(func=cmd_semi_refresh)
+
+    semi_chain = semi_sub.add_parser("chain", help="查看产业链映射")
+    semi_chain.add_argument("--db", default="for_a.db")
+    semi_chain.set_defaults(func=cmd_semi_chain)
+
+    semi_report = semi_sub.add_parser("report", help="生成产业日报")
+    semi_report.add_argument("--db", default="for_a.db")
+    semi_report.add_argument("--date", help="指定日期（YYYY-MM-DD），默认今天")
+    semi_report.set_defaults(func=cmd_semi_report)
+
+    semi_serve = semi_sub.add_parser("serve", help="启动 Web 看板")
+    semi_serve.add_argument("--db", default="for_a.db")
+    semi_serve.add_argument("--host", default="0.0.0.0")
+    semi_serve.add_argument("--port", type=int, default=8000)
+    semi_serve.set_defaults(func=cmd_semi_serve)
 
     return parser
 
