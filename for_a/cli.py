@@ -4,6 +4,7 @@
     for-a check                                # 各数据源连通性自检
     for-a announcements --code 600519          # 查公告
     for-a watch --config config.yaml           # 常驻监控
+    for-a paper --days 7                       # 量化模拟盘（7 天回放）
 """
 
 from __future__ import annotations
@@ -11,14 +12,23 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
-from typing import List
+from typing import Dict, List
 
 from .aggregator import Aggregator
 from .config import Config, load_config
 from .http import HttpClient
 from .models import normalize_code
-from .sources import build_source
+from .sources import build_kline_source, build_source
 from .sources.cninfo import CninfoSource
+from .storage import Storage
+from .trading import (
+    Account,
+    PaperBroker,
+    PaperTradingEngine,
+    build_strategy,
+    render_console,
+    render_markdown,
+)
 from .watch import Watcher
 
 
@@ -141,6 +151,113 @@ def cmd_watch(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_paper(args: argparse.Namespace) -> int:
+    """量化模拟盘：拉历史日线，逐日推进策略，输出结果。"""
+    config = load_config(args.config)
+    trading = config.trading
+
+    if args.codes:
+        symbols = _parse_codes(args.codes)
+    else:
+        symbols = [normalize_code(item) for item in trading.symbols]
+    if not symbols:
+        print("没有可模拟的标的，请用 --codes 指定", file=sys.stderr)
+        return 2
+
+    if args.capital:
+        initial_capital = args.capital
+    else:
+        initial_capital = trading.initial_capital
+
+    # 策略参数：命令行覆盖配置文件
+    strategy_params = {
+        "fast": trading.strategy.fast,
+        "slow": trading.strategy.slow,
+        "lookback": trading.strategy.lookback,
+        "ma_window": trading.strategy.ma_window,
+        "stop_loss_pct": trading.strategy.stop_loss_pct,
+    }
+    for key in ("fast", "slow", "lookback", "ma_window", "stop_loss_pct"):
+        value = getattr(args, key, None)
+        if value is not None:
+            strategy_params[key] = value
+    strategy_name = args.strategy or trading.strategy.name
+
+    try:
+        strategy = build_strategy(strategy_name, **strategy_params)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+
+    max_positions = args.max_positions or trading.max_positions
+    adjust = args.adjust or trading.adjust
+    history_days = args.history_days or trading.history_days
+
+    client = HttpClient(timeout=config.sources.timeout, min_interval=config.sources.min_interval)
+    source = build_kline_source("tencent_kline", client, adjust=adjust, count=history_days)
+
+    print(f"正在拉取 {len(symbols)} 只标的的日线数据（复权口径: {adjust}）...")
+    bars_by_code = source.fetch_many(symbols)
+    if not bars_by_code:
+        print("日线数据拉取失败，请检查网络或数据源", file=sys.stderr)
+        return 1
+
+    failed = [s for s in symbols if s not in bars_by_code]
+    if failed:
+        print(f"以下标的没有取到数据，已跳过: {', '.join(failed)}", file=sys.stderr)
+
+    # 股票名称：用实时行情源补齐，报告里只有代码可读性太差
+    names: Dict[str, str] = {}
+    try:
+        realtime = build_source("tencent", client)
+        for code, quote in realtime.fetch(list(bars_by_code.keys())).items():
+            names[code] = quote.name
+    except Exception as exc:  # noqa: BLE001 —— 拿不到名字不影响主流程
+        print(f"股票名称获取失败，将只显示代码: {exc}", file=sys.stderr)
+
+    account = Account(initial_capital=initial_capital)
+    broker = PaperBroker(
+        commission_rate=trading.commission_rate,
+        min_commission=trading.min_commission,
+        stamp_tax_rate=trading.stamp_tax_rate,
+        transfer_fee_rate=trading.transfer_fee_rate,
+        slippage=args.slippage if args.slippage is not None else trading.slippage,
+    )
+    engine = PaperTradingEngine(
+        account=account,
+        strategy=strategy,
+        broker=broker,
+        bars_by_code=bars_by_code,
+        names=names,
+        max_positions=max_positions,
+    )
+
+    days = args.days or 7
+    print(f"以初始本金 {initial_capital:,.0f} 元回放最近 {days} 个交易日...")
+    result = engine.run(days=days)
+
+    print()
+    print(render_console(result, show_trades=not args.no_trades))
+
+    # 落盘：日线与账户状态，便于后续查看或接续运行
+    if not args.no_save:
+        with Storage(config.storage.path) as storage:
+            for bars in bars_by_code.values():
+                storage.save_bars(bars)
+            storage.save_paper_account(initial_capital, account.cash, strategy_name)
+            storage.save_paper_positions(account.holdings())
+            storage.save_paper_trades(account.trades)
+            storage.save_paper_equity(result.days)
+        print(f"\n模拟盘状态已保存到 {config.storage.path}")
+
+    if args.report:
+        with open(args.report, "w", encoding="utf-8") as fp:
+            fp.write(render_markdown(result))
+        print(f"Markdown 报告已写入 {args.report}")
+
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="for-a", description="A 股信息监控平台"
@@ -170,6 +287,26 @@ def build_parser() -> argparse.ArgumentParser:
     watch.add_argument("--codes", help="覆盖配置里的自选股列表")
     watch.add_argument("--interval", type=int, help="覆盖轮询间隔（秒）")
     watch.set_defaults(func=cmd_watch)
+
+    paper = sub.add_parser("paper", help="量化模拟盘：按策略自动买卖")
+    paper.add_argument("--config", help="配置文件路径（YAML）")
+    paper.add_argument("--days", type=int, help="回放多少个交易日（默认 7）")
+    paper.add_argument("--codes", help="逗号分隔的标的，覆盖配置里的列表")
+    paper.add_argument("--capital", type=float, help="初始本金（默认 200000）")
+    paper.add_argument("--strategy", help="策略名：double_ma / momentum")
+    paper.add_argument("--fast", type=int, help="快线周期")
+    paper.add_argument("--slow", type=int, help="慢线周期")
+    paper.add_argument("--lookback", type=int, help="动量策略回看窗口")
+    paper.add_argument("--ma-window", dest="ma_window", type=int, help="均线窗口")
+    paper.add_argument("--stop-loss-pct", dest="stop_loss_pct", type=float, help="止损百分比")
+    paper.add_argument("--max-positions", dest="max_positions", type=int, help="最大持仓数")
+    paper.add_argument("--slippage", type=float, help="滑点（比例，如 0.001）")
+    paper.add_argument("--adjust", help="复权口径：qfq / hfq / none")
+    paper.add_argument("--history-days", dest="history_days", type=int, help="拉取多少根日线")
+    paper.add_argument("--report", help="把 Markdown 报告写到指定路径")
+    paper.add_argument("--no-trades", dest="no_trades", action="store_true", help="不显示交易流水")
+    paper.add_argument("--no-save", dest="no_save", action="store_true", help="不落盘模拟盘状态")
+    paper.set_defaults(func=cmd_paper)
 
     return parser
 

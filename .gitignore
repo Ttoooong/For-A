@@ -16,3 +16,6 @@ config.yaml
 *.sqlite3
 logs/
 *.log
+
+# 本地计划文档
+.trae/
