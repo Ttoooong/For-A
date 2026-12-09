@@ -78,3 +78,38 @@ alerts:
 
 storage:
   path: for_a.db
+
+# 量化模拟盘。for-a paper 会读取这一段
+trading:
+  enabled: true
+  # 初始本金（元）
+  initial_capital: 200000.0
+  # 模拟标的。同样要加引号，否则 000001 会被当成整数
+  symbols:
+    - "600519"   # 贵州茅台
+    - "000001"   # 平安银行
+    - "601318"   # 中国平安
+    - "300750"   # 宁德时代
+    - "600036"   # 招商银行
+    - "000858"   # 五粮液
+    - "002594"   # 比亚迪
+    - "601899"   # 紫金矿业
+  strategy:
+    # double_ma（双均线趋势）| momentum（动量突破）
+    name: double_ma
+    fast: 5          # 双均线：快线周期
+    slow: 20         # 双均线：慢线周期
+    lookback: 10     # 动量：回看窗口
+    ma_window: 20    # 动量：均线窗口
+    stop_loss_pct: 8.0   # 动量：止损百分比
+  # 交易成本。默认值与 A 股实际一致
+  commission_rate: 0.00025   # 佣金 万 2.5
+  min_commission: 5.0        # 佣金最低 5 元
+  stamp_tax_rate: 0.001      # 印花税 千 1，仅卖出
+  transfer_fee_rate: 0.00001 # 过户费 万 0.1
+  slippage: 0.0              # 滑点比例，0 表示不模拟
+  max_positions: 5           # 最大同时持仓数
+  # 复权口径：qfq 前复权 | hfq 后复权 | none 不复权
+  # 策略算均线必须用复权价，否则除权跳空会制造假信号
+  adjust: qfq
+  history_days: 120          # 拉取多少根日线用于策略预热

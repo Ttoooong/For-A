@@ -111,6 +111,45 @@ class StorageConfig:
 
 
 @dataclass
+class StrategyConfig:
+    name: str = "double_ma"
+    fast: int = 5
+    slow: int = 20
+    lookback: int = 10
+    ma_window: int = 20
+    stop_loss_pct: float = 8.0
+
+
+@dataclass
+class TradingConfig:
+    """量化模拟盘配置。"""
+
+    enabled: bool = True
+    initial_capital: float = 200_000.0
+    symbols: List[str] = field(
+        default_factory=lambda: [
+            "600519",
+            "000001",
+            "601318",
+            "300750",
+            "600036",
+            "000858",
+            "002594",
+            "601899",
+        ]
+    )
+    strategy: StrategyConfig = field(default_factory=StrategyConfig)
+    commission_rate: float = 0.00025
+    min_commission: float = 5.0
+    stamp_tax_rate: float = 0.001
+    transfer_fee_rate: float = 0.00001
+    slippage: float = 0.0
+    max_positions: int = 5
+    adjust: str = "qfq"
+    history_days: int = 120
+
+
+@dataclass
 class Config:
     watchlist: List[str] = field(default_factory=list)
     sources: SourcesConfig = field(default_factory=SourcesConfig)
@@ -118,6 +157,7 @@ class Config:
     poll: PollConfig = field(default_factory=PollConfig)
     alerts: List[AlertChannelConfig] = field(default_factory=lambda: [AlertChannelConfig()])
     storage: StorageConfig = field(default_factory=StorageConfig)
+    trading: TradingConfig = field(default_factory=TradingConfig)
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "Config":
@@ -126,6 +166,8 @@ class Config:
         rules = data.get("rules") or {}
         poll = data.get("poll") or {}
         storage = data.get("storage") or {}
+        trading = data.get("trading") or {}
+        strategy = trading.get("strategy") or {}
 
         alert_channels: List[AlertChannelConfig] = []
         for item in data.get("alerts") or []:
@@ -201,6 +243,29 @@ class Config:
             ),
             alerts=alert_channels,
             storage=StorageConfig(path=storage.get("path", "for_a.db")),
+            trading=TradingConfig(
+                enabled=bool(trading.get("enabled", True)),
+                initial_capital=float(trading.get("initial_capital", 200_000.0)),
+                symbols=[
+                    str(item)
+                    for item in (trading.get("symbols") or TradingConfig().symbols)
+                ],
+                strategy=StrategyConfig(
+                    **{
+                        k: v
+                        for k, v in strategy.items()
+                        if k in StrategyConfig.__dataclass_fields__
+                    }
+                ),
+                commission_rate=float(trading.get("commission_rate", 0.00025)),
+                min_commission=float(trading.get("min_commission", 5.0)),
+                stamp_tax_rate=float(trading.get("stamp_tax_rate", 0.001)),
+                transfer_fee_rate=float(trading.get("transfer_fee_rate", 0.00001)),
+                slippage=float(trading.get("slippage", 0.0)),
+                max_positions=int(trading.get("max_positions", 5)),
+                adjust=str(trading.get("adjust", "qfq")),
+                history_days=int(trading.get("history_days", 120)),
+            ),
         )
 
     def resolve_webhook(self, hook: WebhookConfig) -> tuple[str, str]:
