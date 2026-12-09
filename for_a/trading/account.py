@@ -106,6 +106,32 @@ class Account:
         for position in self.positions.values():
             position.locked_shares = 0
 
+    def restore(
+        self,
+        cash: float,
+        positions: Optional[List[Position]] = None,
+        trades: Optional[List[Trade]] = None,
+        equity_curve: Optional[List[DailyEquity]] = None,
+    ) -> None:
+        """从持久化状态恢复账户。
+
+        定时任务每天跑一次时，靠这个把上次的现金/持仓/成交/净值接上，
+        而不是每次都从初始本金重新开始。
+        """
+        self.cash = cash
+        self.positions = {}
+        for position in positions or []:
+            self.positions[position.code] = Position(
+                code=position.code,
+                name=position.name,
+                shares=position.shares,
+                avg_cost=position.avg_cost,
+                last_price=position.last_price or position.avg_cost,
+                locked_shares=position.locked_shares,
+            )
+        self.trades = list(trades or [])
+        self.equity_curve = list(equity_curve or [])
+
     # ---------- 净值快照 ----------
 
     def snapshot(self, date: str) -> DailyEquity:

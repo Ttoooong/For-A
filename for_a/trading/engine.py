@@ -52,6 +52,18 @@ class PaperTradingEngine:
             return []
         return sorted(all_dates)[-days:]
 
+    def trading_days_since(self, since: str = "") -> List[str]:
+        """取 ``since`` **之后**的所有交易日（不含 ``since`` 当天）。
+
+        定时任务用这个做增量推进：已经处理过的日期不再重复跑。
+        """
+        all_dates: set[str] = set()
+        for bars in self.bars_by_code.values():
+            all_dates.update(b.date for b in bars)
+        if not all_dates:
+            return []
+        return sorted(d for d in all_dates if d > since)
+
     def _bar_on(self, code: str, date: str) -> Optional[Bar]:
         for bar in self.bars_by_code.get(code, []):
             if bar.date == date:
@@ -101,13 +113,20 @@ class PaperTradingEngine:
 
     def run(self, days: int = 7) -> PaperResult:
         """推进 ``days`` 个交易日，返回完整结果。"""
+        return self.run_dates(self.trading_days(days))
+
+    def run_dates(self, dates: List[str]) -> PaperResult:
+        """按给定的交易日序列推进。
+
+        回放和定时增量走的是同一条路径，区别只在于传入的 ``dates``：
+        回放传"最近 N 个交易日"，定时任务传"上次处理之后的交易日"。
+        """
         result = PaperResult(
             initial_capital=self.account.initial_capital,
             strategy_name=self.strategy.name,
             symbols=list(self.bars_by_code.keys()),
         )
 
-        dates = self.trading_days(days)
         if not dates:
             result.errors["engine"] = "没有可用的日线数据"
             return result

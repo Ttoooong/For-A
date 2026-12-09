@@ -66,6 +66,7 @@ class Storage:
                 initial_capital REAL NOT NULL,
                 cash            REAL NOT NULL,
                 strategy        TEXT,
+                last_date       TEXT,
                 created_at      TEXT NOT NULL,
                 updated_at      TEXT NOT NULL
             );
@@ -96,7 +97,23 @@ class Storage:
             );
             """
         )
+        self._migrate()
         self.conn.commit()
+
+    def _migrate(self) -> None:
+        """给旧库补上后加的列。
+
+        ``CREATE TABLE IF NOT EXISTS`` 不会改动已存在的表，
+        所以新增字段必须单独 ALTER。
+        """
+        columns = {
+            row["name"]
+            for row in self.conn.execute(
+                "PRAGMA table_info(paper_account)"
+            ).fetchall()
+        }
+        if "last_date" not in columns:
+            self.conn.execute("ALTER TABLE paper_account ADD COLUMN last_date TEXT")
 
     # ---------- 告警去重 ----------
 
@@ -241,16 +258,17 @@ class Storage:
         initial_capital: float,
         cash: float,
         strategy: str = "",
+        last_date: str = "",
     ) -> None:
         now = datetime.now().isoformat(timespec="seconds")
         self.conn.execute(
             """
             INSERT OR REPLACE INTO paper_account
-                (id, initial_capital, cash, strategy, created_at, updated_at)
-            VALUES (1, ?, ?, ?, COALESCE(
+                (id, initial_capital, cash, strategy, last_date, created_at, updated_at)
+            VALUES (1, ?, ?, ?, ?, COALESCE(
                 (SELECT created_at FROM paper_account WHERE id = 1), ?), ?)
             """,
-            (initial_capital, cash, strategy, now, now),
+            (initial_capital, cash, strategy, last_date or None, now, now),
         )
         self.conn.commit()
 
@@ -258,6 +276,16 @@ class Storage:
         return self.conn.execute(
             "SELECT * FROM paper_account WHERE id = 1"
         ).fetchone()
+
+    def last_paper_date(self) -> str:
+        """模拟盘已经推进到的最后一个交易日。
+
+        定时任务靠它判断"有没有新交易日要处理"，避免重复处理同一天。
+        """
+        row = self.conn.execute(
+            "SELECT MAX(date) AS d FROM paper_equity"
+        ).fetchone()
+        return (row["d"] or "") if row else ""
 
     def save_paper_positions(self, positions: List[Position]) -> None:
         self.conn.execute("DELETE FROM paper_positions")
@@ -285,6 +313,19 @@ class Storage:
         ]
 
     def save_paper_trades(self, trades: List[Trade]) -> None:
+        """写入成交记录。
+
+        先按 (date, code, side) 清掉同一天的旧记录再插入，
+        这样重复运行同一天不会产生重复流水。
+        """
+        for trade in trades:
+            self.conn.execute(
+                """
+                DELETE FROM paper_trades
+                WHERE date = ? AND code = ? AND side = ?
+                """,
+                (trade.date, trade.code, trade.side),
+            )
         self.conn.executemany(
             """
             INSERT INTO paper_trades
@@ -327,6 +368,42 @@ class Storage:
             ) ORDER BY date ASC
             """,
             (limit,),
+        ).fetchall()
+        return [
+            DailyEquity(
+                date=row["date"],
+                equity=row["equity"] or 0.0,
+                cash=row["cash"] or 0.0,
+                market_value=row["market_value"] or 0.0,
+            )
+            for row in rows
+        ]
+
+    def load_paper_trades(self) -> List[Trade]:
+        """读取全部成交记录，按时间与插入顺序排列。"""
+        rows = self.conn.execute(
+            "SELECT * FROM paper_trades ORDER BY date ASC, id ASC"
+        ).fetchall()
+        return [
+            Trade(
+                date=row["date"],
+                code=row["code"],
+                name=row["name"] or "",
+                side=row["side"],
+                price=row["price"] or 0.0,
+                shares=int(row["shares"] or 0),
+                amount=row["amount"] or 0.0,
+                fee=row["fee"] or 0.0,
+                pnl=row["pnl"] or 0.0,
+                reason=row["reason"] or "",
+            )
+            for row in rows
+        ]
+
+    def load_all_paper_equity(self) -> List[DailyEquity]:
+        """读取完整净值曲线（不限条数），用于恢复账户状态。"""
+        rows = self.conn.execute(
+            "SELECT * FROM paper_equity ORDER BY date ASC"
         ).fetchall()
         return [
             DailyEquity(

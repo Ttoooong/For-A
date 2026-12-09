@@ -1,0 +1,32 @@
+# For-A 量化模拟盘每日任务（systemd）
+#
+# 安装:
+#   sudo cp deploy/for-a-paper.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now for-a-paper.timer
+#
+# 查看日志:
+#   journalctl -u for-a-paper.service -f
+#
+# 手动立刻跑一次:
+#   sudo systemctl start for-a-paper.service
+
+[Unit]
+Description=For-A 量化模拟盘每日交易任务
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# 换成实际部署路径
+WorkingDirectory=/opt/for-a
+ExecStart=/opt/for-a/scripts/daily_trade.sh
+Environment=CONFIG=config.yaml
+# 失败时重试两次（网络抖动导致拉不到数据）
+Restart=on-failure
+RestartSec=300
+StandardOutput=append:/opt/for-a/logs/paper-systemd.log
+StandardError=append:/opt/for-a/logs/paper-systemd.log
+
+[Install]
+WantedBy=multi-user.target

@@ -5,12 +5,15 @@
     for-a announcements --code 600519          # 查公告
     for-a watch --config config.yaml           # 常驻监控
     for-a paper --days 7                       # 量化模拟盘（7 天回放）
+    for-a paper --daily                        # 量化模拟盘（增量推进，定时任务用）
+    for-a schedule --config config.yaml        # 定时任务：每天自动交易
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from typing import Dict, List
 
@@ -18,6 +21,14 @@ from .aggregator import Aggregator
 from .config import Config, load_config
 from .http import HttpClient
 from .models import normalize_code
+from .scheduler import (
+    ScheduleConfig,
+    Scheduler,
+    install_cron,
+    print_crontab,
+    remove_cron,
+    run_once,
+)
 from .sources import build_kline_source, build_source
 from .sources.cninfo import CninfoSource
 from .storage import Storage
@@ -152,7 +163,14 @@ def cmd_watch(args: argparse.Namespace) -> int:
 
 
 def cmd_paper(args: argparse.Namespace) -> int:
-    """量化模拟盘：拉历史日线，逐日推进策略，输出结果。"""
+    """量化模拟盘：拉历史日线，逐日推进策略，输出结果。
+
+    两种模式：
+
+    * 默认（回放）—— 从初始本金重新跑最近 N 个交易日，结果可复现；
+    * ``--daily``（增量）—— 从库里恢复上次的状态，只推进新出现的交易日，
+      净值曲线逐日累积。定时任务用这个模式。
+    """
     config = load_config(args.config)
     trading = config.trading
 
@@ -217,7 +235,6 @@ def cmd_paper(args: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001 —— 拿不到名字不影响主流程
         print(f"股票名称获取失败，将只显示代码: {exc}", file=sys.stderr)
 
-    account = Account(initial_capital=initial_capital)
     broker = PaperBroker(
         commission_rate=trading.commission_rate,
         min_commission=trading.min_commission,
@@ -225,6 +242,33 @@ def cmd_paper(args: argparse.Namespace) -> int:
         transfer_fee_rate=trading.transfer_fee_rate,
         slippage=args.slippage if args.slippage is not None else trading.slippage,
     )
+
+    # ---- 增量模式：从库里恢复上次的状态 ----
+    account = Account(initial_capital=initial_capital)
+    resumed_from = ""
+    if args.daily:
+        with Storage(config.storage.path) as storage:
+            account_row = storage.load_paper_account()
+            if account_row is not None:
+                account.restore(
+                    cash=account_row["cash"] or initial_capital,
+                    positions=storage.load_paper_positions(),
+                    trades=storage.load_paper_trades(),
+                    equity_curve=storage.load_all_paper_equity(),
+                )
+                resumed_from = storage.last_paper_date()
+                if account_row["strategy"] and account_row["strategy"] != strategy_name:
+                    print(
+                        f"提示: 库里的策略是 {account_row['strategy']}，"
+                        f"本次用 {strategy_name}",
+                        file=sys.stderr,
+                    )
+            else:
+                print(
+                    "没有找到历史模拟盘状态，本次从初始本金开始",
+                    file=sys.stderr,
+                )
+
     engine = PaperTradingEngine(
         account=account,
         strategy=strategy,
@@ -234,9 +278,23 @@ def cmd_paper(args: argparse.Namespace) -> int:
         max_positions=max_positions,
     )
 
-    days = args.days or 7
-    print(f"以初始本金 {initial_capital:,.0f} 元回放最近 {days} 个交易日...")
-    result = engine.run(days=days)
+    if args.daily:
+        # 只推进"上次处理之后"的交易日，没新交易日就什么都不做
+        dates = engine.trading_days_since(resumed_from)
+        if not dates:
+            print(
+                f"没有新的交易日（已处理到 {resumed_from or '无'}），本次不推进。"
+            )
+            return 0
+        print(
+            f"增量模式：从 {resumed_from or '无'} 之后推进 "
+            f"{len(dates)} 个交易日（{dates[0]} ~ {dates[-1]}）"
+        )
+        result = engine.run_dates(dates)
+    else:
+        days = args.days or 7
+        print(f"以初始本金 {initial_capital:,.0f} 元回放最近 {days} 个交易日...")
+        result = engine.run(days=days)
 
     print()
     print(render_console(result, show_trades=not args.no_trades))
@@ -246,7 +304,12 @@ def cmd_paper(args: argparse.Namespace) -> int:
         with Storage(config.storage.path) as storage:
             for bars in bars_by_code.values():
                 storage.save_bars(bars)
-            storage.save_paper_account(initial_capital, account.cash, strategy_name)
+            storage.save_paper_account(
+                initial_capital,
+                account.cash,
+                strategy_name,
+                last_date=result.days[-1].date if result.days else resumed_from,
+            )
             storage.save_paper_positions(account.holdings())
             storage.save_paper_trades(account.trades)
             storage.save_paper_equity(result.days)
@@ -257,6 +320,68 @@ def cmd_paper(args: argparse.Namespace) -> int:
             fp.write(render_markdown(result))
         print(f"Markdown 报告已写入 {args.report}")
 
+    return 0
+
+
+def cmd_schedule(args: argparse.Namespace) -> int:
+    """定时任务：每天到点自动跑一次模拟盘（增量模式）。"""
+    # 打印/安装 crontab 不需要读配置内容，配置文件缺失也不该报错
+    schedule = ScheduleConfig()
+    if args.config and os.path.exists(args.config):
+        schedule = load_config(args.config).schedule
+
+    run_at = args.run_at or schedule.run_at
+    weekdays_only = schedule.weekdays_only
+    if args.weekdays is not None:
+        weekdays_only = args.weekdays
+    log_dir = args.log_dir or schedule.log_dir
+    report_path = args.report_dir or schedule.report_path
+
+    # ---- 只打印配置，不执行 ----
+    if args.print_crontab:
+        print(print_crontab(args.config, run_at))
+        return 0
+    if args.install_cron:
+        return install_cron(print_crontab(args.config, run_at))
+    if args.remove_cron:
+        return remove_cron()
+
+    try:
+        parsed = ScheduleConfig.from_dict(
+            {
+                "run_at": run_at,
+                "weekdays_only": weekdays_only,
+                "log_dir": log_dir,
+                "report_path": report_path,
+            }
+        ).parsed_time
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+
+    # ---- 立刻跑一次（用于验证链路是否通）----
+    if args.once:
+        code = run_once(
+            config_path=args.config,
+            strategy=args.strategy,
+            codes=args.codes,
+            report=report_path or None,
+        )
+        return code
+
+    scheduler = Scheduler(
+        run_at=parsed,
+        weekdays_only=weekdays_only,
+        log_dir=log_dir,
+        config_path=args.config,
+        strategy=args.strategy,
+        codes=args.codes,
+        report_path=report_path,
+    )
+    try:
+        scheduler.run_forever()
+    except KeyboardInterrupt:
+        pass
     return 0
 
 
@@ -293,6 +418,11 @@ def build_parser() -> argparse.ArgumentParser:
     paper = sub.add_parser("paper", help="量化模拟盘：按策略自动买卖")
     paper.add_argument("--config", help="配置文件路径（YAML）")
     paper.add_argument("--days", type=int, help="回放多少个交易日（默认 7）")
+    paper.add_argument(
+        "--daily",
+        action="store_true",
+        help="增量模式：恢复上次状态，只推进新交易日（定时任务用这个）",
+    )
     paper.add_argument("--codes", help="逗号分隔的标的，覆盖配置里的列表")
     paper.add_argument("--capital", type=float, help="初始本金（默认 200000）")
     paper.add_argument("--strategy", help="策略名：double_ma / momentum")
@@ -315,6 +445,45 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-save", dest="no_save", action="store_true", help="不落盘模拟盘状态"
     )
     paper.set_defaults(func=cmd_paper)
+
+    sched = sub.add_parser("schedule", help="定时任务：每天自动跑一次模拟盘")
+    sched.add_argument("--config", help="配置文件路径（YAML）")
+    sched.add_argument("--run-at", dest="run_at", help="每天执行时刻 HH:MM（默认 15:30）")
+    sched.add_argument("--strategy", help="覆盖策略名")
+    sched.add_argument("--codes", help="覆盖标的列表")
+    sched.add_argument("--log-dir", dest="log_dir", help="运行日志目录")
+    sched.add_argument("--report-dir", dest="report_dir", help="Markdown 报告输出目录")
+    sched.add_argument(
+        "--weekdays",
+        dest="weekdays",
+        action="store_true",
+        default=None,
+        help="只在工作日执行（默认开）",
+    )
+    sched.add_argument(
+        "--once",
+        action="store_true",
+        help="立刻跑一次就退出（用于验证链路）",
+    )
+    sched.add_argument(
+        "--print-crontab",
+        dest="print_crontab",
+        action="store_true",
+        help="打印等价的 crontab 配置",
+    )
+    sched.add_argument(
+        "--install-cron",
+        dest="install_cron",
+        action="store_true",
+        help="把 crontab 条目装到当前用户",
+    )
+    sched.add_argument(
+        "--remove-cron",
+        dest="remove_cron",
+        action="store_true",
+        help="移除本项目的 crontab 条目",
+    )
+    sched.set_defaults(func=cmd_schedule)
 
     return parser
 

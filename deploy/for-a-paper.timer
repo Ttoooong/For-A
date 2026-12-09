@@ -1,0 +1,29 @@
+# For-A 量化模拟盘每日定时器（systemd timer）
+#
+# 相比 crontab 的好处：
+#   - 机器关机错过的任务，开机后会自动补跑（Persistent=true）
+#   - 失败可以自动重试
+#   - 不用管 cron 的环境变量问题
+#
+# 安装:
+#   sudo cp deploy/for-a-paper.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now for-a-paper.timer
+#
+# 查看下次执行时间:
+#   systemctl list-timers for-a-paper.timer
+
+[Unit]
+Description=每天收盘后运行一次 For-A 量化模拟盘
+
+[Timer]
+# 工作日 15:30 触发（收盘后日线已是结算价）
+OnCalendar=Mon..Fri 15:30
+# 机器关机错过的任务，开机后补跑
+Persistent=true
+# 随机延迟最多 5 分钟，避免整点同时请求数据源
+RandomizedDelaySec=300
+Unit=for-a-paper.service
+
+[Install]
+WantedBy=timers.target

@@ -27,6 +27,9 @@ python -m for_a watch --config config.yaml
 
 # 5) 量化模拟盘：20 万本金回放最近 7 个交易日
 python -m for_a paper --days 7
+
+# 6) 每天自动交易（定时任务）
+python -m for_a schedule --config config.yaml
 ```
 
 安装为命令行工具：
@@ -35,6 +38,7 @@ python -m for_a paper --days 7
 pip install -e .
 for-a watch --config config.yaml
 for-a paper --days 7
+for-a schedule --config config.yaml
 ```
 
 ---
@@ -61,6 +65,7 @@ for-a paper --days 7
 | `for_a/rules/` | 规则实现，价格类规则基于行情、公告类规则基于标题关键词 |
 | `for_a/alerts/` | 告警出口，控制台 / 飞书 / 钉钉 / 企业微信 |
 | `for_a/trading/` | 量化模拟盘：策略 → 撮合 → 账户 → 逐日推进 → 报告 |
+| `for_a/scheduler.py` | 定时任务：到点触发增量模拟盘，生成 crontab / systemd 配置 |
 | `for_a/storage.py` | SQLite：告警去重、上次行情快照、已读公告、日线与模拟账户 |
 | `for_a/watch.py` | 监控主循环，单轮失败不终止整体 |
 
@@ -153,6 +158,7 @@ python -m for_a paper --days 7 --report report.md --no-save
 | 参数 | 说明 | 默认 |
 |---|---|---|
 | `--days` | 回放多少个交易日 | 7 |
+| `--daily` | **增量模式**：恢复上次状态，只推进新交易日（定时任务用） | 关 |
 | `--codes` | 模拟标的，逗号分隔 | 取配置里的 `trading.symbols` |
 | `--capital` | 初始本金 | 200000 |
 | `--strategy` | `double_ma` 或 `momentum` | 取配置 |
@@ -215,13 +221,100 @@ python -m for_a paper --days 7 --report report.md --no-save
 | 表 | 内容 |
 |---|---|
 | `bars` | 日线（含复权口径） |
-| `paper_account` | 初始本金 / 当前现金 / 策略名 |
+| `paper_account` | 初始本金 / 当前现金 / 策略名 / 已处理到的日期 |
 | `paper_positions` | 当前持仓（代码、股数、成本价） |
 | `paper_trades` | 逐笔成交（日期、方向、价、量、费用、盈亏、信号原因） |
 | `paper_equity` | 每个交易日的净值 / 现金 / 市值 |
 
-想跑"每天自动交易"，把它挂到定时任务上即可（每天收盘后跑一次并落库，下次运行会接着已有状态累积）。
-注意本项目的默认模式是回放，要做实时模拟需把数据源从历史日线换成实时行情。
+---
+
+## 每天自动交易（定时任务）
+
+模拟盘支持**增量模式**：从库里恢复上次的账户状态（现金、持仓、成交、净值曲线），
+只推进"上次处理之后"的新交易日。所以每天跑一次，净值曲线是**逐日累积**的，
+而不是每天重跑同一段历史。
+
+```bash
+for-a paper --daily     # 增量推进一次
+```
+
+### 三种部署方式
+
+**方式一：项目内置调度器**（前台常驻，适合容器 / 长期运行）
+
+```bash
+for-a schedule --config config.yaml     # 到点自动跑，Ctrl-C 退出
+```
+
+执行时刻在配置里改：
+
+```yaml
+schedule:
+  enabled: true
+  run_at: "15:30"        # 收盘后日线已是结算价
+  weekdays_only: true     # 只在工作日尝试执行
+  log_dir: logs
+  report_path: ""         # 填目录则每天导出一份 Markdown 报告
+```
+
+先验证链路通不通（立刻跑一次就退出）：
+
+```bash
+for-a schedule --config config.yaml --once
+```
+
+**方式二：系统 crontab**（推荐给服务器）
+
+```bash
+# 打印等价配置，确认后安装
+for-a schedule --config config.yaml --print-crontab
+for-a schedule --config config.yaml --install-cron
+
+# 卸载
+for-a schedule --remove-cron
+```
+
+装上去的条目大致是：
+
+```cron
+15 30 * * 1-5 cd /opt/for-a && /usr/bin/python3 -m for_a paper --daily --config config.yaml >> logs/paper-cron.log 2>&1
+```
+
+也可以直接用仓库里的脚本（路径从脚本自身推导，从任何目录调用都对）：
+
+```cron
+15 30 * * 1-5 /opt/for-a/scripts/daily_trade.sh
+```
+
+**方式三：systemd timer**（机器关机错过的任务，开机会补跑）
+
+```bash
+sudo cp deploy/for-a-paper.service deploy/for-a-paper.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now for-a-paper.timer
+
+systemctl list-timers for-a-paper.timer    # 看下次执行时间
+journalctl -u for-a-paper.service -f       # 看日志
+```
+
+### 节假日怎么办
+
+不判断节假日。判据是"**有没有新的日线**"——数据源知道哪天有行情，
+没有新日线就什么都不做。所以法定节假日、周末都不会误交易，也不用维护
+一份会过期的节假日表。
+
+### 幂等性
+
+同一天重复触发不会重复交易：
+
+- 已处理的交易日不会被再次推进（`trading_days_since` 只取 `>` 之后的日期）；
+- 成交流水按 `(日期, 代码, 方向)` 去重，重复运行会覆盖而不是追加；
+- 没有新交易日时任务直接返回，不做任何改动。
+
+### 调度器用的是子进程
+
+定时任务实际执行的是 `python -m for_a paper --daily` 子进程，
+和手动敲的命令是**同一条代码路径**——手动能跑通，定时就不会因为调用方式不同而出错。
 
 ---
 
@@ -278,6 +371,13 @@ trading:                     # 量化模拟盘
   max_positions: 5
   adjust: qfq                # 复权口径：qfq | hfq | none
   history_days: 120
+
+schedule:                    # 每天自动交易
+  enabled: true
+  run_at: "15:30"            # 执行时刻（收盘后日线已是结算价）
+  weekdays_only: true         # 只在工作日尝试执行
+  log_dir: logs
+  report_path: ""             # 填目录则每天导出一份 Markdown 报告
 ```
 
 > YAML 会把 `000001` 解析成整数并丢掉前导零，**自选股与模拟标的代码务必加引号**。
@@ -319,6 +419,13 @@ python -m pytest -q
 - 策略金叉/死叉、数据不足保护、策略注册表；
 - 引擎行为：信号在当日开盘成交、净值按收盘价计算、**策略看不到当日数据（防未来函数回归）**、
   空数据不崩溃且不显示负收益、最大持仓数限制、买入信号少于名额时资金被充分使用。
+
+定时任务相关测试覆盖：
+
+- 增量推进只取新交易日、同一天不重复处理、**增量结果与全量推进一致**；
+- 账户状态恢复、旧版数据库自动补列、成交流水按日去重；
+- 下次执行时刻计算（到点前 / 到点后 / 正好到点）、周末跳过；
+- 调度器每天只触发一次、`--daily` 参数必须出现在命令里。
 
 ---
 

@@ -113,3 +113,11 @@ trading:
   # 策略算均线必须用复权价，否则除权跳空会制造假信号
   adjust: qfq
   history_days: 120          # 拉取多少根日线用于策略预热
+
+# 定时任务：每天收盘后自动推进一次模拟盘
+schedule:
+  enabled: true
+  run_at: "15:30"           # 执行时刻（24 小时制）。收盘后日线已是结算价
+  weekdays_only: true        # 只在工作日尝试执行
+  log_dir: logs              # 运行日志目录
+  report_path: ""            # 留空则不导出 Markdown 报告；填目录则每天存一份

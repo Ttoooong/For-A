@@ -150,6 +150,17 @@ class TradingConfig:
 
 
 @dataclass
+class ScheduleConfig:
+    """定时任务配置。"""
+
+    enabled: bool = True
+    run_at: str = "15:30"
+    weekdays_only: bool = True
+    log_dir: str = "logs"
+    report_path: str = ""
+
+
+@dataclass
 class Config:
     watchlist: List[str] = field(default_factory=list)
     sources: SourcesConfig = field(default_factory=SourcesConfig)
@@ -158,6 +169,7 @@ class Config:
     alerts: List[AlertChannelConfig] = field(default_factory=lambda: [AlertChannelConfig()])
     storage: StorageConfig = field(default_factory=StorageConfig)
     trading: TradingConfig = field(default_factory=TradingConfig)
+    schedule: ScheduleConfig = field(default_factory=ScheduleConfig)
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "Config":
@@ -168,6 +180,7 @@ class Config:
         storage = data.get("storage") or {}
         trading = data.get("trading") or {}
         strategy = trading.get("strategy") or {}
+        schedule = data.get("schedule") or {}
 
         alert_channels: List[AlertChannelConfig] = []
         for item in data.get("alerts") or []:
@@ -265,6 +278,13 @@ class Config:
                 max_positions=int(trading.get("max_positions", 5)),
                 adjust=str(trading.get("adjust", "qfq")),
                 history_days=int(trading.get("history_days", 120)),
+            ),
+            schedule=ScheduleConfig(
+                enabled=bool(schedule.get("enabled", True)),
+                run_at=str(schedule.get("run_at", "15:30")),
+                weekdays_only=bool(schedule.get("weekdays_only", True)),
+                log_dir=str(schedule.get("log_dir", "logs")),
+                report_path=str(schedule.get("report_path", "")),
             ),
         )
 
