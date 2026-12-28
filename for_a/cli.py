@@ -141,6 +141,12 @@ def cmd_watch(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_semi_update(args: argparse.Namespace) -> int:
+    from .semi import run_update
+
+    return run_update(db_path=args.db, out_dir=args.out, timeout=args.timeout)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="for-a", description="A 股信息监控平台"
@@ -170,6 +176,14 @@ def build_parser() -> argparse.ArgumentParser:
     watch.add_argument("--codes", help="覆盖配置里的自选股列表")
     watch.add_argument("--interval", type=int, help="覆盖轮询间隔（秒）")
     watch.set_defaults(func=cmd_watch)
+
+    semi = sub.add_parser("semi", help="半导体产业情报看板")
+    semi_sub = semi.add_subparsers(dest="semi_command", required=True)
+    semi_update = semi_sub.add_parser("update", help="抓取公开数据并生成静态站点")
+    semi_update.add_argument("--db", default="semi.db", help="SQLite 路径")
+    semi_update.add_argument("--out", required=True, help="静态站点输出目录")
+    semi_update.add_argument("--timeout", type=float, default=15.0)
+    semi_update.set_defaults(func=cmd_semi_update)
 
     return parser
 
